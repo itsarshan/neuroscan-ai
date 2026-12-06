@@ -1,0 +1,50 @@
+{
+ "training.all_120": {
+  "n": 120,
+  "same_top_class_as_python": 119,
+  "largest_score_difference": 0.059,
+  "mean_score_difference": 0.0065,
+  "mean_pixel_difference": 0.035,
+  "max_pixel_difference": 2
+ },
+ "training.least_confident_40": {
+  "n": 40,
+  "same_top_class_as_python": 39,
+  "largest_score_difference": 0.059,
+  "mean_score_difference": 0.0148,
+  "mean_pixel_difference": 0.04,
+  "max_pixel_difference": 2
+ },
+ "training.random_80": {
+  "n": 80,
+  "same_top_class_as_python": 80,
+  "largest_score_difference": 0.014,
+  "mean_score_difference": 0.0024,
+  "mean_pixel_difference": 0.033,
+  "max_pixel_difference": 2
+ },
+ "canvas.all_120": {
+  "n": 120,
+  "same_top_class_as_python": 110,
+  "largest_score_difference": 0.381,
+  "mean_score_difference": 0.0309,
+  "mean_pixel_difference": 0.851,
+  "max_pixel_difference": 62
+ },
+ "canvas.least_confident_40": {
+  "n": 40,
+  "same_top_class_as_python": 30,
+  "largest_score_difference": 0.381,
+  "mean_score_difference": 0.0723,
+  "mean_pixel_difference": 0.866,
+  "max_pixel_difference": 42
+ },
+ "canvas.random_80": {
+  "n": 80,
+  "same_top_class_as_python": 80,
+  "largest_score_difference": 0.102,
+  "mean_score_difference": 0.0102,
+  "mean_pixel_difference": 0.843,
+  "max_pixel_difference": 62
+ }
+}

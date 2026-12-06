@@ -1,0 +1,149 @@
+{
+ "load: local, first visit": {
+  "domContentLoaded": 504,
+  "load": 533,
+  "firstContentfulPaint": 356,
+  "modelFetchEnd": null,
+  "modelBytes": null,
+  "firstRealResult": 1607,
+  "requests": 18,
+  "transferKB": 344
+ },
+ "load: local, repeat visit (service worker cache)": {
+  "domContentLoaded": 407,
+  "load": 408,
+  "firstContentfulPaint": 320,
+  "modelFetchEnd": null,
+  "modelBytes": null,
+  "firstRealResult": 1357,
+  "requests": 18,
+  "transferKB": 0
+ },
+ "load: emulated fast 4G (9 Mbit/s down, 165 ms latency), first visit": {
+  "domContentLoaded": 2357,
+  "load": 2383,
+  "firstContentfulPaint": 676,
+  "modelFetchEnd": null,
+  "modelBytes": null,
+  "firstRealResult": 3206,
+  "requests": 18,
+  "transferKB": 347
+ },
+ "load: emulated slow 4G (1.6 Mbit/s down, 300 ms latency), first visit": {
+  "domContentLoaded": 4466,
+  "load": 4466,
+  "firstContentfulPaint": 928,
+  "modelFetchEnd": null,
+  "modelBytes": null,
+  "firstRealResult": 5719,
+  "requests": 18,
+  "transferKB": 347
+ },
+ "inference": {
+  "first_run_ms": 640,
+  "warm_runs": 20,
+  "preprocessing_median_ms": 7,
+  "model_median_ms": 630,
+  "model_min_ms": 547,
+  "model_max_ms": 1130,
+  "total_median_ms": 638
+ },
+ "memory_mb": {
+  "page_heap_before": 2.3,
+  "after_8_scans": 3.3,
+  "after_16_scans": 3.3,
+  "after_24_scans": 3.4,
+  "history_entries_kept": 8,
+  "after_clear_session": 3.3
+ },
+ "idle_main_thread_percent (no-preference)": 12.3,
+ "idle_main_thread_percent (reduce)": 0.0,
+ "reduced_motion": {
+  "revealClassOff": true,
+  "headlineAnimation": "none"
+ },
+ "accessibility": {
+  "home": {
+   "images_without_alt": [],
+   "buttons_without_name": [],
+   "links_without_name": [],
+   "inputs_without_label": [],
+   "positive_tabindex": 0,
+   "low_contrast": []
+  },
+  "analyze 1": {
+   "images_without_alt": [],
+   "buttons_without_name": [],
+   "links_without_name": [],
+   "inputs_without_label": [],
+   "positive_tabindex": 0,
+   "low_contrast": []
+  },
+  "analyze 2 refused": {
+   "images_without_alt": [],
+   "buttons_without_name": [],
+   "links_without_name": [],
+   "inputs_without_label": [],
+   "positive_tabindex": 0,
+   "low_contrast": []
+  },
+  "analyze 3 uncertain, all sections open": {
+   "images_without_alt": [],
+   "buttons_without_name": [],
+   "links_without_name": [],
+   "inputs_without_label": [],
+   "positive_tabindex": 0,
+   "low_contrast": []
+  },
+  "research": {
+   "images_without_alt": [],
+   "buttons_without_name": [],
+   "links_without_name": [],
+   "inputs_without_label": [],
+   "positive_tabindex": 0,
+   "low_contrast": []
+  },
+  "about": {
+   "images_without_alt": [],
+   "buttons_without_name": [],
+   "links_without_name": [],
+   "inputs_without_label": [],
+   "positive_tabindex": 0,
+   "low_contrast": []
+  }
+ },
+ "h1_per_screen": {
+  "home": 1,
+  "studio": 1,
+  "research": 1,
+  "about": 1
+ },
+ "keyboard_tab_order_studio": [
+  "Listen",
+  "askIn",
+  "micBtn",
+  "ask",
+  "neuroscan",
+  "analyze a scan",
+  "research",
+  "about",
+  "project team",
+  "limitations",
+  "Dataset: Brain",
+  "Skip to conten [NO FOCUS RING]",
+  "Skip to conten",
+  "neuroscan"
+ ],
+ "viewports_sideways_scroll": {
+  "320x640": "ok",
+  "360x740": "ok",
+  "390x844": "ok",
+  "414x896": "ok",
+  "768x1024": "ok",
+  "844x390": "ok",
+  "1024x768": "ok",
+  "1280x720": "ok",
+  "1440x900": "ok",
+  "1920x1080": "ok"
+ }
+}

@@ -1,0 +1,501 @@
+/* NeuroScan AI: page logic. Sections are in the order a scan moves through the app:
+   routing and shell -> model worker -> ScanGuard -> analysis -> results -> viewer -> tools (stability, compare,
+   assistant, session) -> report -> offline. Every result shown comes from the real model in js/worker.js. */
+(function () {
+  'use strict';
+  const NS = window.NS, CFG = NS.config, C = CFG.classes, NT = CFG.NO_TUMOR;
+  const $ = id => document.getElementById(id), $$ = sel => Array.from(document.querySelectorAll(sel));
+  const pct = (v, d = 1) => (v * 100).toFixed(d) + '%';
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const SAMPLES = { glioma: 'Sample A', meningioma: 'Sample B', pituitary: 'Sample C', notumor: 'Sample D' };
+  const sampleUrl = {};                       // key -> blob URL (kept for the whole visit)
+  let cur = null;                             // the scan in the viewer
+  let history = [];                           // this session only, in memory
+  let lang = 'en', busy = false, modelReady = false, modelInfo = null;
+  const I = NS.i18n, T = (k, v) => I.t(k, v);                     // T('key') = that text in the chosen interface language
+
+  /* ------------------------------------------------------------------ shell */
+  function toast(msg, ms = 3200) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, ms); }
+  const VIEWS = { home: 'Home', studio: 'Analyze', research: 'Research', about: 'About' };
+  function route() {
+    const h = location.hash.slice(1) === 'analyze' ? 'studio' : location.hash.slice(1), v = VIEWS[h] ? h : 'home';   // #analyze and #studio open the same screen
+    $$('.view').forEach(s => { s.hidden = s.dataset.view !== v; });
+    $$('[data-nav]').forEach(a => { if (a.dataset.nav === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    document.title = v === 'home' ? 'neuroscan.' : VIEWS[v].toLowerCase() + ' · neuroscan.';
+    window.scrollTo(0, 0);
+    if (v === 'home') previewRun(previewKey);
+    if (v === 'research') researchFigure();
+  }
+  window.addEventListener('hashchange', route);
+  $('appVer').textContent = 'v' + CFG.appVersion + ' · model ' + CFG.modelVersion;
+
+  /* ------------------------------------------------------------------ model worker */
+  let worker = null, seq = 0; const waiting = new Map(); let chain = Promise.resolve();
+  function startWorker() {
+    try { worker = new Worker('js/worker.js'); } catch (e) { return modelFailed('This browser blocked the background worker.'); }
+    worker.onmessage = ev => {
+      const m = ev.data;
+      if (m.type === 'progress') { $('modelBar').style.width = Math.min(100, 100 * m.loaded / m.total) + '%'; $('modelTxt').textContent = 'Downloading model ' + (m.loaded / 1e6).toFixed(1) + ' of ' + (m.total / 1e6).toFixed(1) + ' MB'; }
+      else if (m.type === 'ready') { modelReady = true; modelInfo = m; $('modelBar').style.width = '100%'; $('modelTxt').textContent = 'model ready · ' + (m.bytes / 1e6).toFixed(1) + ' MB · ' + m.version; $('modelStatus').classList.add('ready'); $('ntVer').textContent = m.version; $('rVer').textContent = m.version; refreshAnalyze(); previewRun(previewKey); researchFigure(); }
+      else if (m.type === 'step') { const w = waiting.get(m.id); if (w && w.onStep) w.onStep(m.i, m.n); }
+      else if (m.type === 'result') { const w = waiting.get(m.id); if (w) { waiting.delete(m.id); w.resolve(m); } }
+      else if (m.type === 'error') { const w = waiting.get(m.id); if (w) { waiting.delete(m.id); w.reject(new Error(m.message)); } else modelFailed(m.message); }
+    };
+    worker.onerror = () => modelFailed('The model worker could not start.');
+    worker.postMessage({ type: 'load' });
+  }
+  function modelFailed(why) { $('modelTxt').textContent = 'Model could not be loaded. ' + why + ' Open the site through a web server, not as a local file.'; $('pvWait').textContent = 'Model unavailable'; }
+  /* one inference at a time, in order; the input buffer is transferred, so no copy is kept on the page */
+  function infer(input, onStep) {
+    const job = () => new Promise((resolve, reject) => { const id = ++seq; waiting.set(id, { resolve: m => { m.rawProbs = m.probs; m.probs = NS.trust.calibrate(m.probs); resolve(m); }, reject, onStep }); worker.postMessage({ type: 'run', id, input }, [input.buffer]); });   // every score shown is the calibrated one; rawProbs keeps the model's own output
+    const p = chain.then(job, job); chain = p.catch(() => {}); return p;
+  }
+
+  /* ------------------------------------------------------------------ ScanGuard + loading an image */
+  const ICON = { pass: '✓', warn: '!', fail: '×', pending: '…' };
+  function renderChecks(checks) {
+    lastChecks = checks;
+    $('checks3').innerHTML = $('checks').innerHTML = checks.map(c => { const x = c.status === 'pending' ? { label: T('chk.domain'), detail: T('chk.domain.pending') } : I.check(c);
+      return `<li class="${c.status}"><span class="ic" aria-hidden="true">${ICON[c.status]}</span><b>${esc(x.label)}</b><span>${esc(x.detail)}<span class="sr"> (${c.status})</span></span></li>`; }).join('');
+  }
+  let lastChecks = [], lastAn = null;
+  /* three stages, one visible at a time: 1 upload, 2 analyze, 3 understand */
+  function setStage(n) {
+    [1, 2, 3].forEach(i => { $('stage' + i).hidden = i !== n; });
+    $$('#steps li').forEach((li, i) => { if (i + 1 === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); li.classList.toggle('done', i + 1 < n); });
+    if (!$('view-studio').hidden) window.scrollTo(0, 0);
+  }
+  function showViewer(on) { setStage(on ? 2 : 1); }
+  /* stage 2 headline and sentence, given as translation keys so they can be re-written when the language changes */
+  function an(headKey, detailKey, cls) { lastAn = [headKey, detailKey, cls]; $('anHead').textContent = T(headKey); $('anHead').className = 'h-mid' + (cls ? ' ' + cls : ''); $('anDetail').textContent = detailKey ? T(detailKey) : ''; }
+  function refreshAnalyze() {
+    const ok = modelReady && cur && cur.img && cur.fileOk && !cur.decision && !busy;
+    $('analyzeBtn').disabled = !ok;
+    $('analyzeBtn').textContent = T(!modelReady ? 'btn.loading' : busy ? 'btn.analyzing' : 'btn.analyze');
+    $('analyzeBtn').hidden = !!(cur && cur.decision && cur.decision.state === 'unable') || !!(cur && !cur.fileOk && cur.checks.length);
+  }
+  async function openBlob(blob, name, isSample) {
+    if (busy) return;
+    releaseCur();
+    cur = { name, isSample: !!isSample, checks: [], fileOk: false };
+    showViewer(true); resetView(); clearResults(); $('fname').textContent = name; an('an.checking');
+    $('imgA').removeAttribute('src'); $('imgB').removeAttribute('src'); $('prevImg').removeAttribute('src'); clearHeat($('heat'));
+    cur.checks = await NS.guard.checkFile(blob); renderChecks(cur.checks);
+    if (cur.checks.some(c => c.status === 'fail')) return unable('an.noneFile');
+    cur.url = isSample ? sampleUrl[isSample] : URL.createObjectURL(blob);
+    try { cur.img = await NS.guard.decode(cur.url); }
+    catch (e) { cur.checks.push(NS.guard.decodeCheck(false)); renderChecks(cur.checks); return unable('an.noneCorrupt'); }
+    cur.checks.push(NS.guard.decodeCheck(true));
+    $('imgA').src = cur.url; $('imgB').src = cur.url; $('prevImg').src = cur.url;
+    const prep = NS.guard.prepare(cur.img); cur.thumb = thumbOf(prep.canvas);
+    cur.checks = cur.checks.concat(NS.guard.assessQuality(cur.img, prep.pixels));
+    renderChecks(cur.checks.concat([{ id: 'domain', label: 'Brain MRI check', status: 'pending', detail: 'Runs during analysis' }]));
+    if (cur.checks.some(c => c.status === 'fail')) return unable('an.noneGuard');
+    cur.fileOk = true; refreshAnalyze();
+    an('an.ready', 'an.readyD');
+  }
+  function unable(msg) {
+    cur.quality = NS.guard.summarise(cur.checks); cur.decision = NS.trust.decide([0, 0, 0, 0], cur.quality);
+    setStage(2); an('an.none', msg, 'fail'); renderDecision(); refreshAnalyze(); if (cur.thumb) pushHistory();
+  }
+  function thumbOf(canvas) { const t = document.createElement('canvas'); t.width = t.height = 80; t.getContext('2d').drawImage(canvas, 0, 0, 80, 80); return t.toDataURL('image/jpeg', 0.75); }
+  function releaseCur() { if (cur && cur.url && !cur.isSample && !history.some(h => h.url === cur.url)) URL.revokeObjectURL(cur.url); if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+  async function openSample(key) {
+    if (!sampleUrl[key]) return toast('The sample image is not available yet.');
+    const blob = await fetch(sampleUrl[key]).then(r => r.blob());
+    await openBlob(blob, SAMPLES[key] + ' (public test-set scan)', key);
+    if (cur && cur.fileOk) analyze();
+  }
+
+  /* ------------------------------------------------------------------ analysis */
+  async function analyze() {
+    if (!cur || !cur.fileOk || busy || !modelReady) return;
+    busy = true; refreshAnalyze(); an('an.reading', 'an.readingD'); $('stageProg').hidden = false; $('stageBar').style.width = '0%'; $('stageProgTxt').textContent = T('prog.prep');
+    try {
+      const prep = NS.guard.prepare(cur.img);
+      const res = await infer(prep.input, (i, n) => { $('stageBar').style.width = (100 * i / n) + '%'; $('stageProgTxt').textContent = T('prog.layer', { i, n }); });
+      cur.result = res;
+      cur.checks = cur.checks.filter(c => c.id !== 'domain').concat([NS.guard.assessDomain(res.domain)]);
+      cur.quality = NS.guard.summarise(cur.checks); renderChecks(cur.checks);
+      cur.decision = NS.trust.decide(res.probs, cur.quality, CFG.trust, cur.stability);
+      renderDecision(); pushHistory();
+      if (cur.decision.state === 'unable') { clearHeat($('heat')); an('an.none', 'an.noneDomain', 'fail'); }
+      else { drawHeat($('heat'), res.cam, cur.img); setStage(3); }
+    } catch (e) { setMain('unable', 'Analysis failed', 'The model stopped with an error: ' + e.message + '. Reload the page and try again.'); an('an.failed', 'an.failedD', 'fail'); }
+    $('stageProg').hidden = true; busy = false; refreshAnalyze();
+  }
+
+  /* ------------------------------------------------------------------ results panel */
+  function setMain(state, head, detail, reasons) {
+    const label = T('st.' + state);
+    $('stBadge').className = 'note st-state ' + (state === 'none' ? '' : state); $('stBadge').textContent = label;
+    $('resMain').className = 'st-res ' + (state === 'none' ? '' : state);
+    $('resHead').textContent = head; $('resDetail').textContent = detail;
+    const r = $('reasons'); r.hidden = !(reasons && reasons.length); r.innerHTML = (reasons || []).map(x => `<li>${esc(x)}</li>`).join('');
+  }
+  function clearResults() {
+    setMain('none', '', '');
+    $('s1Tag').textContent = '–'; $('s1Fill').style.width = '0'; $('s1Val').textContent = '–'; $('qTxt').textContent = '–'; $('s1Fill').parentElement.classList.remove('uncertain');
+    $('s2Tag').textContent = '–'; $('s2Txt').textContent = 'Shown when stage 1 finds tumor-like features.'; $('dist').innerHTML = '';
+    $('ntTop').textContent = '–'; $('ntMargin').textContent = '–'; $('ntStab').textContent = T('stab.na'); $('ntMs').textContent = '–';
+    $('pdfBtn').disabled = true; $('speakBtn').disabled = true; $('stabBtn').disabled = true;
+    $('stabOut').innerHTML = '';
+  }
+  /* the decision from NeuroTrust, worded in the chosen language (the English originals stay on the object for the PDF) */
+  function loc(d) {
+    const cls = i => T('cls.' + i), reasons = (d.codes || []).map(c => c.k === 'quality' || c.k === 'failed' ? T('r.' + c.k, I.check(c.check)) : T('r.' + c.k, c));
+    if (d.state === 'unable') return { head: T('head.unable'), detail: T('d.unable'), reasons };
+    const neg = d.stage1.status === 'negative', s1u = d.stage1.status === 'uncertain', amb = d.stage2.status === 'ambiguous';
+    const detail = amb ? T('d.ambiguous') : s1u ? T('d.s1unc') : neg ? T('d.negative') : T('d.typed', { c: cls(d.top).toLowerCase() });
+    const head = d.state === 'available' ? (neg ? T('head.none') : cls(d.top)) : amb ? T('head.typeUnc') : s1u ? T('head.unc') : T('head.low', { x: neg ? T('head.none') : cls(d.top) });
+    return { head, detail, reasons };
+  }
+  function renderDecision() {
+    const d = cur.decision, r = cur.result, L = loc(d);
+    setMain(d.state, L.head, L.detail, L.reasons);
+    $('pdfBtn').disabled = false; $('speakBtn').disabled = false;
+    if (d.state === 'unable') {          // never show a tumor reading for an input that failed validation
+      $('s1Tag').textContent = 'Not run'; $('s1Fill').style.width = '0'; $('s1Val').textContent = 'Not shown'; $('s2Tag').textContent = 'Not run';
+      $('s2Txt').textContent = 'Class scores are hidden because the input failed validation.'; $('dist').innerHTML = '';
+      $('ntTop').textContent = '–'; $('ntMargin').textContent = '–'; $('ntMs').textContent = r ? r.ms + ' ms' : '–'; $('stabBtn').disabled = true; return;
+    }
+    $('s1Tag').textContent = T('s1.' + d.stage1.status);
+    $('s1Fill').style.width = pct(d.tumorScore); $('s1Fill').parentElement.classList.toggle('uncertain', d.stage1.status === 'uncertain'); $('s1Val').textContent = pct(d.tumorScore); $('qTxt').textContent = cur.quality.overall === 'pass' ? T('q.pass', { n: cur.checks.length }) : T('q.warn');
+    $('s2Tag').textContent = d.stage2.status === 'typed' ? T('cls.' + d.stage2.cls) : T('s2.' + d.stage2.status); $('s2Txt').textContent = L.detail;
+    $('dist').innerHTML = C.map((c, i) => `<div class="${i === d.top ? 'top' : ''}"><span>${T('cls.' + i)}</span><i style="--w:${(r.probs[i] * 100).toFixed(1)}%"></i><b>${pct(r.probs[i])}</b></div>`).join('');
+    $('ntTop').textContent = pct(d.topScore) + ' (' + T('cls.' + d.top) + ') · raw ' + pct(Math.max(...r.rawProbs)); $('ntMargin').textContent = pct(d.margin); $('ntMs').textContent = r.ms + ' ms';
+    $('ntStab').textContent = T(cur.stability ? (cur.stability.consistent ? 'stab.ok' : 'stab.bad') : 'stab.na'); $('stabBtn').disabled = false;
+    $('paneBTag').textContent = 'Grad-CAM · ' + T('cls.' + r.camClass).toLowerCase();
+  }
+
+  /* ------------------------------------------------------------------ Grad-CAM drawing + viewer */
+  const RAMP = [[106, 27, 154], [216, 67, 90], [246, 166, 35], [255, 243, 163]];
+  function heatColor(v) {                     // v in 0..1 -> [r,g,b,a]; low influence stays transparent
+    if (v < 0.3) return [0, 0, 0, 0];
+    const t = (v - 0.3) / 0.7 * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(t)), f = t - i, a = RAMP[i], b = RAMP[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, 255 * Math.min(1, 0.25 + 0.85 * (v - 0.3) / 0.7)];
+  }
+  function clearHeat(cv) { cv.width = cv.width; }
+  function drawHeat(cv, cam, img) {
+    const sc = Math.min(1, 384 / Math.max(img.naturalWidth, img.naturalHeight));
+    cv.width = Math.max(8, Math.round(img.naturalWidth * sc)); cv.height = Math.max(8, Math.round(img.naturalHeight * sc));
+    const t = document.createElement('canvas'); t.width = cam.w; t.height = cam.h; const id = t.getContext('2d').createImageData(cam.w, cam.h);
+    for (let i = 0; i < cam.d.length; i++) { const c = heatColor(cam.d[i]); id.data[i * 4] = c[0]; id.data[i * 4 + 1] = c[1]; id.data[i * 4 + 2] = c[2]; id.data[i * 4 + 3] = c[3]; }
+    t.getContext('2d').putImageData(id, 0, 0);
+    const cx = cv.getContext('2d'); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high'; cx.drawImage(t, 0, 0, cv.width, cv.height);
+  }
+  const view = { z: 1, tx: 0, ty: 0, mode: 'overlay' };
+  function applyView() {
+    const st = $('stage'); st.style.setProperty('--z', view.z); st.style.setProperty('--tx', view.tx + 'px'); st.style.setProperty('--ty', view.ty + 'px');
+    st.classList.toggle('zoomed', view.z > 1); $('zoomTxt').textContent = Math.round(view.z * 100) + '%';
+  }
+  function resetView() { view.z = 1; view.tx = 0; view.ty = 0; applyView(); }
+  function zoom(by) { view.z = Math.min(5, Math.max(1, +(view.z * by).toFixed(2))); if (view.z === 1) { view.tx = 0; view.ty = 0; } clampPan(); applyView(); }
+  function clampPan() { const p = $$('#stage .pane').find(x => x.offsetWidth > 0), w = p ? p.clientWidth : 400, h = p ? p.clientHeight : 400, mx = (view.z - 1) * w / 2, my = (view.z - 1) * h / 2; view.tx = Math.max(-mx, Math.min(mx, view.tx)); view.ty = Math.max(-my, Math.min(my, view.ty)); }
+  $('zoomIn').addEventListener('click', () => zoom(1.25)); $('zoomOut').addEventListener('click', () => zoom(0.8)); $('zoomReset').addEventListener('click', resetView);
+  $$('[data-mode]').forEach(b => b.addEventListener('click', () => {
+    view.mode = b.dataset.mode; $$('[data-mode]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    $('stage').className = 'stage mode-' + view.mode + (view.z > 1 ? ' zoomed' : ''); clampPan(); applyView();
+  }));
+  $('opacity').addEventListener('input', e => $('stage').style.setProperty('--heat', e.target.value / 100));
+  (function pan() {
+    let drag = null; const st = $('stage');
+    st.addEventListener('pointerdown', e => { if (view.z <= 1) return; drag = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty }; st.setPointerCapture(e.pointerId); });
+    st.addEventListener('pointermove', e => { if (!drag) return; view.tx = drag.tx + e.clientX - drag.x; view.ty = drag.ty + e.clientY - drag.y; clampPan(); applyView(); });
+    ['pointerup', 'pointercancel'].forEach(n => st.addEventListener(n, () => { drag = null; }));
+    st.addEventListener('keydown', e => { if (view.z <= 1) return; const k = { ArrowLeft: [30, 0], ArrowRight: [-30, 0], ArrowUp: [0, 30], ArrowDown: [0, -30] }[e.key]; if (k) { e.preventDefault(); view.tx += k[0]; view.ty += k[1]; clampPan(); applyView(); } });
+  })();
+
+  /* ------------------------------------------------------------------ stability test (optional) */
+  async function stabilityTest() {
+    if (!cur || !cur.result || busy || cur.decision.state === 'unable') return;
+    busy = true; refreshAnalyze(); $('stabBtn').disabled = true; $('stabOut').innerHTML = '<p class="note">running two more readings…</p>';
+    try {
+      const variants = [{ name: 'Original', probs: cur.result.probs, ms: cur.result.ms }];
+      for (const v of [{ name: 'Brightness +' + Math.round((CFG.stability.brightness - 1) * 100) + '%', t: { brightness: CFG.stability.brightness } }, { name: 'Rotated ' + CFG.stability.rotateDeg + '°', t: { rotateDeg: CFG.stability.rotateDeg } }]) {
+        const r = await infer(NS.guard.prepare(cur.img, v.t).input); variants.push({ name: v.name, probs: r.probs, ms: r.ms });
+      }
+      const s = NS.trust.stabilityVerdict(variants, CFG.trust); cur.stability = s; cur.stabilityRuns = variants;
+      $('stabOut').innerHTML = `<div class="scroll-x"><table class="tbl compact"><thead><tr><th class="l">Version</th><th class="l">Top class</th>${C.map(c => `<th>${c}</th>`).join('')}<th>Time</th></tr></thead><tbody>` +
+        variants.map((v, i) => `<tr><th class="l">${v.name}</th><td class="l">${C[s.tops[i]]}</td>${v.probs.map(p => `<td>${pct(p)}</td>`).join('')}<td>${v.ms} ms</td></tr>`).join('') + '</tbody></table></div>' +
+        `<div class="verdict ${s.consistent ? 'good' : 'bad'}"><b>${s.consistent ? 'Consistent prediction' : 'Inconsistent prediction'}.</b> Class agreement: ${s.agree ? 'all three agree' : 'the top class changed'}. Largest score change: ${pct(s.maxShift)} (limit ${pct(CFG.trust.stabilityMaxShift)}).</div><p class="fine">Consistency does not establish correctness. A model can be consistently wrong.</p>`;
+      cur.decision = NS.trust.decide(cur.result.probs, cur.quality, CFG.trust, s); renderDecision(); pushHistory(true);
+    } catch (e) { $('stabOut').innerHTML = '<p class="empty">The stability test failed: ' + esc(e.message) + '</p>'; }
+    busy = false; refreshAnalyze(); $('stabBtn').disabled = false;
+  }
+  $('stabBtn').addEventListener('click', stabilityTest);
+
+  /* ------------------------------------------------------------------ multi-scan comparison (optional) */
+  let cmpRows = [];
+  async function compare(items) {             // items: [{blob, name, sample}]
+    if (busy) return toast(T('t.wait')); if (!modelReady) return toast('The model is still loading.');
+    if (items.length > CFG.maxCompare) { toast('Only the first ' + CFG.maxCompare + ' images are used.'); items = items.slice(0, CFG.maxCompare); }
+    busy = true; refreshAnalyze(); cmpRows.forEach(r => { if (r.url && !r.sample) URL.revokeObjectURL(r.url); }); cmpRows = [];
+    for (let k = 0; k < items.length; k++) {
+      $('cmpOut').innerHTML = `<p class="note">reading image ${k + 1} of ${items.length}…</p>`;
+      const it = items[k], row = { name: it.name, sample: it.sample }; cmpRows.push(row);
+      try {
+        let checks = await NS.guard.checkFile(it.blob);
+        if (!checks.some(c => c.status === 'fail')) {
+          row.url = it.sample ? sampleUrl[it.sample] : URL.createObjectURL(it.blob);
+          try { row.img = await NS.guard.decode(row.url); } catch (e) { checks.push(NS.guard.decodeCheck(false)); }
+        }
+        if (row.img) {
+          const prep = NS.guard.prepare(row.img); row.thumb = thumbOf(prep.canvas); checks = checks.concat(NS.guard.assessQuality(row.img, prep.pixels));
+          if (!checks.some(c => c.status === 'fail')) { row.result = await infer(prep.input); checks.push(NS.guard.assessDomain(row.result.domain)); }
+        }
+        row.checks = checks; row.quality = NS.guard.summarise(checks); row.decision = NS.trust.decide(row.result ? row.result.probs : [0, 0, 0, 0], row.quality);
+      } catch (e) { row.decision = { state: 'unable', headline: 'Unable to analyze', reasons: [e.message] }; }
+    }
+    busy = false; refreshAnalyze(); renderCompare();
+  }
+  function renderCompare() {
+    const read = cmpRows.filter(r => r.decision.state !== 'unable'), tops = read.map(r => r.decision.top);
+    const counts = C.map((_, i) => tops.filter(t => t === i).length), best = counts.indexOf(Math.max(...counts));
+    const agree = read.length < 2 ? 'Fewer than two images could be read, so there is nothing to compare.' : counts[best] === read.length ? `All ${read.length} readable images share the top class ${C[best]}.` : `The readings disagree: ${C.map((c, i) => counts[i] ? counts[i] + ' ' + c : '').filter(Boolean).join(', ')}.`;
+    $('cmpOut').innerHTML = `<div class="scroll-x"><table class="tbl compact"><thead><tr><th class="l">Image</th><th class="l">Status</th><th class="l">Top class</th><th>Tumor score</th>${C.map(c => `<th>${c}</th>`).join('')}<th>Time</th><th></th></tr></thead><tbody>` +
+      cmpRows.map((r, i) => { const d = r.decision, ok = d.state !== 'unable';
+        return `<tr><th class="l"><span class="row">${r.thumb ? `<img class="thumb" src="${r.thumb}" alt="">` : ''}<span>${esc(r.name.length > 22 ? r.name.slice(0, 20) + '…' : r.name)}</span></span></th><td class="l"><span class="badge ${d.state}">${{ available: 'Available', uncertain: 'Uncertain', unable: 'Unable' }[d.state]}</span></td><td class="l">${ok ? C[d.top] : '–'}</td><td>${ok ? pct(d.tumorScore) : '–'}</td>${C.map((_, j) => `<td>${ok ? pct(r.result.probs[j]) : '–'}</td>`).join('')}<td>${r.result ? r.result.ms + ' ms' : '–'}</td><td>${r.img ? `<button class="btn sm" type="button" data-open="${i}">Open</button>` : ''}</td></tr>`; }).join('') +
+      `</tbody></table></div><div class="verdict ${read.length > 1 && counts[best] === read.length ? 'good' : 'bad'}">${agree}</div><p class="fine">Open shows an image and its heatmap in the viewer. Images are read separately; this is not a validated 3D analysis.</p>`;
+    $$('[data-open]').forEach(b => b.addEventListener('click', () => restore(cmpRows[+b.dataset.open])));
+  }
+  $('cmpBtn').addEventListener('click', () => $('cmpIn').click());
+  $('cmpIn').addEventListener('change', e => { const fs = Array.from(e.target.files).map(f => ({ blob: f, name: f.name })); e.target.value = ''; if (fs.length) compare(fs); });
+  $('cmpSamples').addEventListener('click', async () => { const items = []; for (const k of Object.keys(SAMPLES)) if (sampleUrl[k]) items.push({ blob: await fetch(sampleUrl[k]).then(r => r.blob()), name: SAMPLES[k], sample: k }); compare(items); });
+
+  /* ------------------------------------------------------------------ session history */
+  function pushHistory(update) {
+    if (!cur || !cur.thumb) return;
+    if (update || history[0] === cur) { renderHistory(); return; }
+    const all = [cur].concat(history.filter(h => h !== cur)); history = all.slice(0, 8);
+    all.slice(8).forEach(h => { if (h.url && !h.isSample && !h.sample && h !== cur) URL.revokeObjectURL(h.url); h.img = null; h.result = null; });   // scans that fall off the list are released
+    renderHistory();
+  }
+  function renderHistory() {
+    $('hist').innerHTML = '';
+    history.forEach(h => { const b = document.createElement('button'); b.type = 'button'; b.className = 'hb';
+      b.innerHTML = `<img src="${h.thumb}" alt=""><span><b>${esc(h.decision.headline)}</b><span>${esc(h.name.length > 24 ? h.name.slice(0, 22) + '…' : h.name)}</span></span>`;
+      b.addEventListener('click', () => restore(h)); $('hist').appendChild(b); });
+  }
+  function restore(h) {                       // re-open a scan already analyzed in this session, without re-running the model
+    if (busy || !h.img) return; releaseCur();
+    cur = h.checks && h.decision && 'fileOk' in h ? h : Object.assign(h, { fileOk: true, isSample: h.sample || h.isSample });
+    resetView(); clearResults(); $('fname').textContent = cur.name; $('imgA').src = cur.url; $('imgB').src = cur.url; $('prevImg').src = cur.url;
+    renderChecks(cur.checks || []); clearHeat($('heat')); renderDecision();
+    if (cur.decision.state === 'unable') { setStage(2); an('an.none', 'an.noneStopped', 'fail'); } else { if (cur.result) drawHeat($('heat'), cur.result.cam, cur.img); setStage(3); }
+    refreshAnalyze(); if (!history.includes(cur)) pushHistory();
+  }
+  $('clearBtn').addEventListener('click', () => {
+    if (busy) return toast(T('t.wait'));
+    releaseCur(); history.concat(cmpRows).forEach(h => { if (h.url && !h.isSample && !h.sample) URL.revokeObjectURL(h.url); });
+    history = []; cmpRows = []; cur = null; renderHistory(); renderChecks([]); clearResults(); showViewer(false);
+    $('cmpOut').innerHTML = ''; $('askLog').innerHTML = INTRO; I.apply($('askLog')); $('fileIn').value = '';
+    ['imgA', 'imgB', 'prevImg'].forEach(id => $(id).removeAttribute('src')); clearHeat($('heat'));      // nothing of the scan is left in the page
+    toast(T('t.cleared'));
+  });
+
+  /* ------------------------------------------------------------------ assistant */
+  const INTRO = $('askLog').innerHTML; let apiDown = false;
+  const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+  function speak(text, l) {
+    if (!synth) return toast(T('t.novoice'));
+    try {
+      if (synth.speaking) { synth.cancel(); return; }
+      const want = l === 'hi' ? 'hi' : 'en', u = new SpeechSynthesisUtterance(text), vs = synth.getVoices();
+      const v = vs.find(x => x.lang && x.lang.toLowerCase().startsWith(want + '-in')) || vs.find(x => x.lang && x.lang.toLowerCase().startsWith(want));
+      if (v) u.voice = v; u.lang = v ? v.lang : (want === 'hi' ? 'hi-IN' : 'en-IN'); u.rate = 0.95; synth.speak(u);
+    } catch (e) { toast('Voice could not start here.'); }
+  }
+  function addMsg(cls, html, speakText) {
+    const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html;
+    if (speakText) { const w = document.createElement('div'); w.className = 'who'; const b = document.createElement('button'); b.type = 'button'; b.textContent = T('ask.listen'); const l = lang; b.addEventListener('click', () => speak(speakText, l)); w.appendChild(b); d.insertBefore(w, d.firstChild); }
+    $('askLog').appendChild(d); $('askLog').scrollTop = $('askLog').scrollHeight; return d;
+  }
+  function answerTopic(topic) {
+    const a = NS.assistant.answer(topic, lang, cur && cur.decision ? cur.decision : null);
+    addMsg('a', (a.text ? `<p>${esc(a.text)}</p>` : '') + (a.list ? '<ul>' + a.list.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '') + `<p class="fine">${esc(a.note)}</p>`, a.speak);
+  }
+  async function askFree(q) {
+    addMsg('u', `<p>${esc(q)}</p>`); const topic = NS.assistant.match(q);
+    if (topic) return answerTopic(topic);
+    if (navigator.onLine && !apiDown) {         // optional online AI answer: sends the typed text and the reading label only, never the image
+      const wait = addMsg('a', '<p class="fine">Asking the online assistant…</p>');
+      try {
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000), d = cur && cur.decision && cur.decision.state !== 'unable' ? cur.decision : null;
+        const r = await fetch('api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, body: JSON.stringify({ question: q, lang, reading: d ? { label: d.headline, confidence: +(d.topScore * 100).toFixed(1), tumorProbability: +d.tumorScore.toFixed(3) } : null }) });
+        clearTimeout(t); if (!r.ok) throw 0; const j = await r.json(); if (!j.answer) throw 0; wait.remove();
+        return addMsg('a', '<p>' + esc(j.answer).replace(/\n+/g, '</p><p>') + `</p><p class="fine">Online AI answer. ${esc(NS.assistant.note(lang))}</p>`, j.answer);
+      } catch (e) { apiDown = true; wait.remove(); }
+    }
+    const f = NS.assistant.fallback(lang); addMsg('a', `<p>${esc(f)}</p>`, f);
+  }
+  function renderQuestions() {
+    $('qgrid').innerHTML = ''; NS.assistant.TOPICS.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = NS.assistant.LABEL[lang][t];
+      b.addEventListener('click', () => { addMsg('u', `<p>${esc(b.textContent)}</p>`); answerTopic(t); }); $('qgrid').appendChild(b); });
+  }
+  /* one language switch for the whole studio: static labels, the current checks and result, and the assistant */
+  function setLang(l, save) {
+    lang = I.lang = l; $$('[data-lang]').forEach(x => x.setAttribute('aria-pressed', x.dataset.lang === l)); $('view-studio').lang = l === 'hi' ? 'hi' : 'en';
+    I.apply($('view-studio')); $('ruleTxt').textContent = T('rule.text', { top: pct(CFG.trust.topMin, 0) });
+    renderQuestions(); renderChecks(lastChecks); refreshAnalyze(); if (lastAn) an.apply(null, lastAn);
+    if (cur && cur.decision) renderDecision(); else clearResults();
+    if (save) try { localStorage.setItem('ns-lang', l); } catch (e) { /* preference lasts for this visit only */ }
+  }
+  $$('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang, true)));
+  $('askForm').addEventListener('submit', e => { e.preventDefault(); const q = $('askIn').value.trim(); if (!q) return; $('askIn').value = ''; askFree(q); });
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) { const mic = $('micBtn'); mic.hidden = false; mic.addEventListener('click', () => {
+    if (!navigator.onLine) return toast(T('t.miconline'));
+    try { const r = new SR(); r.lang = lang === 'en' ? 'en-IN' : 'hi-IN'; r.onresult = ev => { const t = ev.results[0][0].transcript; if (t) askFree(t); }; r.onerror = () => toast('Voice input is not available here.'); r.start(); toast('Listening…', 4000); }
+    catch (e) { toast('Voice input is not available here.'); } }); }
+  $('speakBtn').addEventListener('click', () => {
+    if (!cur || !cur.decision) return; const d = cur.decision, L = loc(d);
+    speak(d.state === 'unable' ? T('sp.unable') + ' ' + L.reasons.join('. ') : (d.state === 'uncertain' ? T('st.uncertain') + '. ' : '') + L.detail + ' ' + T('sp.score', { n: Math.round(d.tumorScore * 100) }), lang);
+  });
+
+
+  /* ------------------------------------------------------------------ PDF research report (made on the device) */
+  function compose(img, cam, opacity) {        // square canvas: the image, optionally with the real Grad-CAM on top
+    const S = 480, cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d');
+    cx.fillStyle = '#000'; cx.fillRect(0, 0, S, S);
+    const k = Math.min(S / img.naturalWidth, S / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k, x = (S - w) / 2, y = (S - h) / 2;
+    cx.drawImage(img, x, y, w, h);
+    if (cam) { const hc = document.createElement('canvas'); drawHeat(hc, cam, img); cx.globalAlpha = opacity; cx.drawImage(hc, x, y, w, h); cx.globalAlpha = 1; }
+    return cv;
+  }
+  function makeReport() {
+    if (!cur || !cur.decision) return;
+    const d = cur.decision, r = cur.result, doc = new NS.pdf.Doc(), M = 40, W = NS.pdf.PW - 2 * M, now = new Date();
+    const id = 'NS-' + now.toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+    const navy = [14, 27, 46], teal = [42, 122, 117], grey = [94, 107, 122], amber = [154, 98, 0], red = [180, 35, 24], white = [255, 255, 255];
+    const stateCol = { available: teal, uncertain: amber, unable: red }[d.state], stateTxt = { available: 'Prediction available', uncertain: 'Uncertain prediction', unable: 'Unable to analyze' }[d.state];
+    doc.rect(0, 0, NS.pdf.PW, 78, navy).text(M, 36, 'NeuroScan AI', 20, true, white).text(M, 56, 'Research report · Intelligence Beyond the Scan.', 10, false, [201, 210, 222]);
+    doc.text(NS.pdf.PW - M - 150, 34, 'Report ID  ' + id, 9.5, true, white).text(NS.pdf.PW - M - 150, 50, now.toLocaleString('en-GB'), 9.5, false, [201, 210, 222]);
+    let y = doc.para(M, 100, 'Educational and research prototype. This is not a medical diagnostic device and this report is not a diagnosis.', W, 9.5, 1.4, amber, true) + 8;
+    if (cur.img) {
+      doc.image(compose(cur.img, null), M, y, 250, 250).text(M, y + 264, 'Original image', 9, true, grey);
+      if (r && d.state !== 'unable') doc.image(compose(cur.img, r.cam, 0.65), M + 265, y, 250, 250).text(M + 265, y + 264, 'Grad-CAM overlay, class: ' + C[r.camClass] + '. Influence map, not a tumor outline.', 9, true, grey);
+      else doc.rect(M + 265, y, 250, 250, [241, 238, 230]).text(M + 285, y + 128, 'Heatmap not generated: input failed validation', 9, false, grey);
+      y += 286;
+    }
+    doc.rect(M, y, 4, 40, stateCol).text(M + 14, y + 14, stateTxt.toUpperCase(), 9.5, true, stateCol).text(M + 14, y + 34, d.headline, 17, true, navy); y += 54;
+    y = doc.para(M, y, d.detail, W, 10.5, 1.4, navy) + 6;
+    const head = t => { doc.line(M, y, M + W, y); y += 16; doc.text(M, y, t.toUpperCase(), 8.5, true, grey); y += 16; };
+    const kv = (k, v) => { doc.text(M, y, k, 10, false, grey).text(M + 190, y, v, 10, true, navy); y += 15; };
+    if (d.state !== 'unable') {
+      head('Dual-stage reading');
+      kv('Stage 1 · combined tumor score', pct(d.tumorScore) + '  (' + d.stage1.text + ')');
+      kv('Stage 2 · tumor type', d.stage2.status === 'typed' ? C[d.stage2.cls] : d.stage2.status === 'ambiguous' ? 'Uncertain' : 'Not applicable'); y += 4;
+      head('Class score distribution (calibrated on validation data, T = ' + CFG.trust.temperature + ')');
+      C.forEach((c, i) => { doc.text(M, y, c, 10, i === d.top, navy).rect(M + 110, y - 8, 300, 8, [233, 236, 238]).rect(M + 110, y - 8, Math.max(0.5, 300 * r.probs[i]), 8, i === d.top ? teal : grey).text(M + 422, y, pct(r.probs[i]), 10, i === d.top, navy); y += 16; }); y += 4;
+    }
+    head('NeuroTrust uncertainty status');
+    kv('Status', stateTxt);
+    if (d.state !== 'unable') { kv('Highest class score / gap to next', pct(d.topScore) + ' / ' + pct(d.margin)); kv('Thresholds used', 'score ' + pct(CFG.trust.topMin, 0) + ', tumor ' + pct(CFG.trust.tumorLow, 0) + ' to ' + pct(CFG.trust.tumorHigh, 0) + ' (tuned on validation data)'); kv('Raw model score, before calibration', pct(Math.max(...r.rawProbs))); kv('Stability test', cur.stability ? (cur.stability.consistent ? 'Consistent' : 'Inconsistent') + ' (largest score change ' + pct(cur.stability.maxShift) + ')' : 'Not run'); }
+    d.reasons.forEach(x => { y = doc.para(M + 10, y, '- ' + x, W - 10, 9.5, 1.35, grey); }); y += 4;
+    if (y > 640) { doc.addPage(); y = 50; }
+    head('ScanGuard input validation');
+    (cur.checks || []).forEach(c => { doc.text(M, y, c.status.toUpperCase(), 8.5, true, c.status === 'pass' ? teal : c.status === 'warn' ? amber : red).text(M + 44, y, c.label, 10, true, navy); y = doc.para(M + 190, y, c.detail, W - 190, 9.5, 1.35, grey) + 3; }); y += 4;
+    if (y > 700) { doc.addPage(); y = 50; }
+    head('Run details');
+    kv('Image', cur.name.length > 60 ? cur.name.slice(0, 58) + '...' : cur.name); if (cur.img) kv('Image size', cur.img.naturalWidth + ' x ' + cur.img.naturalHeight + ' px');
+    kv('Inference time', r ? r.ms + ' ms, on this device' : 'Not run'); kv('Model version', (modelInfo ? modelInfo.version : CFG.modelVersion) + ' (MobileNetV2 features + 1,280-512-4 classifier)'); kv('Application version', CFG.appVersion); y += 6;
+    doc.line(M, y, M + W, y); y += 16;
+    doc.para(M, y, 'NeuroScan is an educational and research prototype. It is not a medical diagnostic device and must not replace professional medical evaluation. Reported test accuracy (98.5% detection, 89.7% four-class, 455 images) is specific to one public dataset and is not clinically validated. This report was generated on the user\'s device; the image was not uploaded.', W, 8.5, 1.4, grey);
+    const url = URL.createObjectURL(doc.blob()), a = document.createElement('a'); a.href = url; a.download = id + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000);
+    $('actNote').textContent = 'Report ' + id + '.pdf · ' + T('note.scores'); toast('Report created: ' + id + '.pdf');
+    return id;
+  }
+  $('pdfBtn').addEventListener('click', makeReport);
+
+  /* ------------------------------------------------------------------ uploads */
+  function takeFile(f) { if (!f) return; openBlob(f, f.name, false); }
+  $('pickBtn').addEventListener('click', e => { e.stopPropagation(); $('fileIn').click(); });
+  const newScan = () => { if (busy) return toast(T('t.wait')); cur = null; renderChecks([]); clearResults(); setStage(1); refreshAnalyze(); };   // history is kept
+  $('anotherBtn').addEventListener('click', newScan); $('newBtn').addEventListener('click', newScan);
+  $('fileIn').addEventListener('change', e => { takeFile(e.target.files[0]); e.target.value = ''; });
+  $('analyzeBtn').addEventListener('click', analyze);
+  const drop = $('drop');
+  drop.addEventListener('click', e => { if (!e.target.closest('button')) $('fileIn').click(); });
+  drop.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === drop) { e.preventDefault(); $('fileIn').click(); } });
+  [drop, $('stage')].forEach(el => { ['dragenter', 'dragover'].forEach(n => el.addEventListener(n, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(n => el.addEventListener(n, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    el.addEventListener('drop', e => takeFile(e.dataTransfer.files[0])); });
+  $$('[data-sample]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openSample(b.dataset.sample); }));
+
+  /* ------------------------------------------------------------------ overview preview (sample data, real model) */
+  let previewKey = 'glioma'; const pvCache = {};
+  async function previewRun(key) {
+    previewKey = key; $$('[data-pv]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pv === key));
+    if (!sampleUrl[key]) return; $('pvImg').src = sampleUrl[key]; $('pvOrig').src = sampleUrl[key];
+    if ($('view-home').hidden || !modelReady) return;
+    if (!pvCache[key]) {
+      if (busy) return; $('pvWait').hidden = false; $('pvWait').textContent = 'Reading sample';
+      try { const img = await NS.guard.decode(sampleUrl[key]), prep = NS.guard.prepare(img), res = await infer(prep.input);
+        pvCache[key] = { img, res, d: NS.trust.decide(res.probs, NS.guard.summarise(NS.guard.assessQuality(img, prep.pixels).concat([NS.guard.assessDomain(res.domain)]))) }; }
+      catch (e) { $('pvWait').textContent = 'Preview unavailable'; return; }
+    }
+    if (previewKey !== key) return; const p = pvCache[key]; $('pvWait').hidden = true;
+    if (p.d.state === 'unable') clearHeat($('pvHeat')); else drawHeat($('pvHeat'), p.res.cam, p.img);
+    $('pvBadge').className = 'badge ' + p.d.state; $('pvBadge').textContent = { available: 'prediction available', uncertain: 'uncertain prediction', unable: 'unable to analyze' }[p.d.state];
+    $('pvHead').textContent = p.d.headline; $('pvDetail').textContent = p.d.detail; $('pvScore').textContent = pct(p.d.tumorScore); $('pvTop').textContent = pct(p.d.topScore) + ' · ' + C[p.d.top].toLowerCase(); $('pvMs').textContent = p.res.ms + ' ms';
+  }
+  $$('[data-pv]').forEach(b => b.addEventListener('click', () => previewRun(b.dataset.pv)));
+
+  /* ------------------------------------------------------------------ research page: fig. 06, the raw 7 x 7 Grad-CAM values (real model) */
+  let rsDone = false;
+  async function researchFigure() {
+    if (rsDone || $('view-research').hidden || !modelReady || busy || !sampleUrl.meningioma) return; rsDone = true;
+    try {
+      const img = await NS.guard.decode(sampleUrl.meningioma), res = await infer(NS.guard.prepare(img).input), cam = res.cam;
+      $('rsOrig').src = $('rsImg').src = sampleUrl.meningioma; drawHeat($('rsHeat'), cam, img); $('rsCls').textContent = C[res.camClass].toLowerCase();
+      const cv = $('rsGrid'), cx = cv.getContext('2d'), S = cv.width / cam.w; cx.fillStyle = '#0c0c0a'; cx.fillRect(0, 0, cv.width, cv.height); cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = '500 ' + Math.round(S * 0.26) + 'px ui-monospace, Menlo, monospace';
+      for (let y = 0; y < cam.h; y++) for (let x = 0; x < cam.w; x++) { const v = cam.d[y * cam.w + x];
+        cx.fillStyle = `rgba(246,245,240,${0.06 + 0.94 * v})`; cx.fillRect(x * S + 2, y * S + 2, S - 4, S - 4);
+        cx.fillStyle = v > 0.55 ? '#181818' : 'rgba(246,245,240,.75)'; cx.fillText(v.toFixed(2).replace(/^0/, ''), x * S + S / 2, y * S + S / 2); }
+      $('rsWait').hidden = true;
+    } catch (e) { rsDone = false; $('rsWait').textContent = 'figure unavailable'; }
+  }
+  $$('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = $(a.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+
+  /* ------------------------------------------------------------------ benchmark (research page) */
+  $('benchBtn').addEventListener('click', async () => {
+    if (!modelReady || busy || !sampleUrl.glioma) return toast('The model is not ready yet.');
+    busy = true; $('benchBtn').disabled = true; $('benchOut').innerHTML = '<li><span>result</span><b>measuring…</b></li>';
+    try { const img = await NS.guard.decode(sampleUrl.glioma), times = [];
+      for (let i = 0; i < 3; i++) times.push((await infer(NS.guard.prepare(img).input)).ms);
+      const s = times.slice().sort((a, b) => a - b);
+      $('benchOut').innerHTML = `<li><span>three runs</span><b>${times.join(' ms, ')} ms</b></li><li><span>median</span><b>${s[1]} ms</b></li><li><span>processor threads reported</span><b>${navigator.hardwareConcurrency || 'unknown'}</b></li>`;
+    } catch (e) { $('benchOut').innerHTML = '<li><span>result</span><b>measurement failed</b></li>'; }
+    busy = false; $('benchBtn').disabled = false; refreshAnalyze();
+  });
+
+  /* ------------------------------------------------------------------ offline mode (PWA) */
+  function netState() { const on = navigator.onLine; $('netChip').classList.toggle('off', !on); $('netTxt').textContent = on ? 'online' : 'offline'; }
+  window.addEventListener('online', netState); window.addEventListener('offline', netState); netState();
+  async function offlineState() {
+    try { const cache = await caches.open(window.NS_CACHE_VERSION), keys = await cache.keys();
+      const have = new Set(keys.map(k => new URL(k.url).pathname)), need = window.NS_PRECACHE.map(p => new URL(p, location.href).pathname);
+      const done = need.filter(p => have.has(p)).length;
+      if (done >= need.length) { $('offTxt').textContent = 'yes, ready'; $('offChip').classList.add('good'); return true; }
+      $('offTxt').textContent = 'saving ' + Math.round(100 * done / need.length) + '%'; return false;
+    } catch (e) { return false; }
+  }
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').then(() => { let n = 0; const tick = async () => { if (await offlineState() || ++n > 80) return; setTimeout(tick, 1500); }; tick(); })
+      .catch(() => { $('offTxt').textContent = 'on the deployed site only'; });
+  } else $('offTxt').textContent = 'on the deployed site only';
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
+  $('installBtn').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('installBtn').hidden = true; });
+  window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; toast('NeuroScan AI is installed.'); });
+
+  /* ------------------------------------------------------------------ start */
+  Object.keys(SAMPLES).forEach(k => fetch('samples/sample-' + k + '.jpg').then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => {
+    sampleUrl[k] = URL.createObjectURL(b); $$(`[data-simg="${k}"]`).forEach(i => { i.src = sampleUrl[k]; }); if (k === previewKey) previewRun(k); }).catch(() => {}));
+  let saved = 'en'; try { const l = localStorage.getItem('ns-lang'); if (l === 'hi' || l === 'hg') saved = l; } catch (e) { /* ignore */ }
+  setLang(saved); route();
+  /* the 5.7 MB model starts loading only after the first screen has been painted */
+  (window.requestIdleCallback || (f => setTimeout(f, 200)))(startWorker, { timeout: 1500 });
+  window.NS_debug = { get cur() { return cur; }, makeReport, infer };          // used by the automated tests only
+})();

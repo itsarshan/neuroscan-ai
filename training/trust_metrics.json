@@ -1,0 +1,26 @@
+{
+ "top_min": 0.8,
+ "margin_min": 0.3,
+ "test": {
+  "n": 455,
+  "accepted": 433,
+  "coverage": 0.9516483516483516,
+  "acc_accepted": 0.9191685912240185,
+  "acc_flagged": 0.45454545454545453,
+  "errors_total": 47,
+  "errors_flagged": 12,
+  "stage1_decided": 0.9978021978021978,
+  "stage1_acc_decided": 0.986784140969163
+ },
+ "test_70_20": {
+  "n": 455,
+  "accepted": 444,
+  "coverage": 0.9758241758241758,
+  "acc_accepted": 0.9099099099099099,
+  "acc_flagged": 0.36363636363636365,
+  "errors_total": 47,
+  "errors_flagged": 7,
+  "stage1_decided": 0.9978021978021978,
+  "stage1_acc_decided": 0.986784140969163
+ }
+}

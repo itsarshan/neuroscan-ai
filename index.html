@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The browser itself enforces the privacy claim: this page may only talk to its own address (plus the font host for styles and fonts). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<title>neuroscan.</title>
+<meta name="description" content="NeuroScan AI: a lightweight, privacy-first, explainable and uncertainty-aware brain MRI analysis research platform that runs on your device.">
+<meta name="theme-color" content="#F6F5F0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Fraunces:ital,opsz,wght@1,9..144,300..500&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#home" aria-label="NeuroScan AI, home">neuroscan<i></i></a>
+    <nav aria-label="Main">
+      <a href="#research" data-nav="research">research</a>
+      <a href="#about" data-nav="about">about</a>
+      <a class="btn" href="#analyze" data-nav="studio">analyze<span> a scan</span></a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+
+<!-- ============================== HOME ============================== -->
+<section class="view" id="view-home" data-view="home">
+
+  <!-- A. hero -->
+  <div class="hm-hero">
+    <figure class="hm-fig" aria-hidden="true"><canvas id="heroFig"></canvas></figure>
+    <div class="wrap">
+      <p class="note hm-eyebrow"><i class="ring"></i>an experiment in explainable intelligence.</p>
+      <h1 class="h-hero"><span>seeing</span><span class="l2"><em>beyond</em></span><span>the scan.</span></h1>
+      <div class="hm-foot">
+        <p class="body-l">A lightweight brain MRI analysis research platform that runs directly on your device, explains its predictions and acknowledges uncertainty.</p>
+        <div class="row"><a class="pill" href="#analyze">analyze a scan</a><a class="tlink" href="#research">explore our research</a></div>
+        <p class="note hm-cap">fig. 01<br>a slice, stippled in code.<br>an illustration, not patient data.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- B. three essentials -->
+  <div class="wrap ess-intro rv">
+    <p class="note"><i class="ring"></i>what it takes</p>
+    <h2 class="h-big">three things a model owes<br>the person <em>looking at it.</em></h2>
+  </div>
+
+  <article class="ess rv">
+    <div class="wrap grid12">
+      <p class="ess-no" aria-hidden="true">01</p>
+      <div class="ess-copy">
+        <p class="note">scanguard</p>
+        <h3 class="h-mid">intelligence begins with the <em>right input.</em></h3>
+        <p class="body-l">Before the model sees anything, ScanGuard checks the file. Is it a real image, complete, large enough, not blank, not blurred? Does it resemble the brain MRI images the model learned from? If a check fails, NeuroScan gives no reading at all.</p>
+      </div>
+      <div class="ess-demo" id="sgDemo">
+        <div class="crop"><canvas id="sgCanvas" width="360" height="360" aria-label="Sample MRI image, blurred by the slider"></canvas></div>
+        <div class="stack">
+          <p class="note"><i class="ring live"></i>live. the real check, on a public sample.</p>
+          <p class="verdict-l" id="sgVerdict">drag the slider to blur the image.</p>
+          <label for="sgBlur" class="note">blur<input type="range" id="sgBlur" min="0" max="100" value="0"></label>
+          <p class="note">sharpness <b id="sgScore">–</b> · warns below <b id="sgWarn">–</b> · stops below <b id="sgFail">–</b></p>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="ess flip rv">
+    <div class="wrap grid12">
+      <p class="ess-no" aria-hidden="true">02</p>
+      <div class="ess-copy">
+        <p class="note">neurotrust</p>
+        <h3 class="h-mid">intelligence should know <em>when to doubt.</em></h3>
+        <p class="body-l">Scores are read in two stages: first whether tumor-like features are present, then which type. When two types are too close, NeuroScan says so instead of guessing. Grad-CAM then shows which regions influenced the answer.</p>
+      </div>
+      <div class="ess-demo one" id="ntDemo">
+        <p class="note"><i class="ring"></i>try it. made-up scores, real decision rules.</p>
+        <p class="verdict-l" id="ntVerdict">–</p>
+        <div class="nt-bars" id="ntBars"></div>
+        <label for="ntMix" class="note">slide the score between two tumor types<input type="range" id="ntMix" min="0" max="100" value="8"></label>
+        <p class="note" id="ntRule">–</p>
+      </div>
+    </div>
+  </article>
+
+  <article class="ess rv">
+    <div class="wrap grid12">
+      <p class="ess-no" aria-hidden="true">03</p>
+      <div class="ess-copy">
+        <p class="note">neuroedge</p>
+        <h3 class="h-mid">intelligence belongs <em>on your device.</em></h3>
+        <p class="body-l">The whole model is a 5.7 MB file that runs in your browser. Once the app is saved on your device, analysis works with no internet connection, and the image never leaves the tab.</p>
+      </div>
+      <div class="ess-demo one">
+        <p class="note"><i class="ring live"></i>live. this device, right now.</p>
+        <ul class="facts">
+          <li id="netChip"><span>connection</span><b id="netTxt">checking</b></li>
+          <li><span>model</span><b id="edgeModel">loading on this device</b></li>
+          <li id="offChip"><span>saved for offline use</span><b id="offTxt">checking</b></li>
+          <li><span>images uploaded</span><b>none. there is no upload endpoint.</b></li>
+        </ul>
+        <button class="tlink" id="installBtn" type="button" hidden>install the app</button>
+      </div>
+    </div>
+  </article>
+
+  <!-- C. experience -->
+  <div class="exp rv">
+    <div class="wrap">
+      <div class="exp-head"><p class="note"><i class="ring"></i>see for yourself</p><h2 class="h-big">four scans it has <em>never seen.</em></h2></div>
+      <div class="grid12 exp-body">
+        <div class="exp-imgs">
+          <figure><div class="crop"><div class="exp-frame"><img id="pvOrig" alt="Original sample MRI image"></div></div><figcaption class="note">original MRI · public, de-identified test scan</figcaption></figure>
+          <figure><div class="crop"><div class="exp-frame"><img id="pvImg" alt=""><canvas id="pvHeat" aria-label="Grad-CAM heatmap over the sample"></canvas><span class="pv-wait" id="pvWait">loading the model</span></div></div><figcaption class="note">Grad-CAM · what influenced the prediction. not a tumor outline.</figcaption></figure>
+        </div>
+        <div class="exp-res" aria-live="polite">
+          <span class="note" id="pvBadge">waiting</span>
+          <h3 id="pvHead">preparing</h3>
+          <p id="pvDetail" class="body-l">The model is loading on your device.</p>
+          <ul class="facts"><li><span>combined tumor score</span><b id="pvScore">–</b></li><li><span>top class score</span><b id="pvTop">–</b></li><li><span>read on this device in</span><b id="pvMs">–</b></li></ul>
+          <div class="exp-pick" role="group" aria-label="Choose a sample scan">
+            <button type="button" data-pv="glioma" aria-pressed="true" aria-label="Sample A"><img data-simg="glioma" alt=""></button><button type="button" data-pv="meningioma" aria-pressed="false" aria-label="Sample B"><img data-simg="meningioma" alt=""></button><button type="button" data-pv="pituitary" aria-pressed="false" aria-label="Sample C"><img data-simg="pituitary" alt=""></button><button type="button" data-pv="notumor" aria-pressed="false" aria-label="Sample D"><img data-simg="notumor" alt=""></button>
+          </div>
+          <a class="tlink" href="#analyze">try your own image in the studio</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- D. research in numbers -->
+  <div class="nums">
+    <div class="wrap">
+      <div class="nums-head rv"><p class="note"><i class="ring"></i>research in numbers</p></div>
+      <div class="grid12 nums-grid">
+        <div class="nm n1 rv"><b>98.5<small>%</small></b><span>tumor detection accuracy</span><p>Tumor versus no tumor, 448 of 455 test images.</p></div>
+        <div class="nm n2 rv"><b>89.7<small>%</small></b><span>four-class classification accuracy</span><p>Exact class named correctly, 408 of 455.</p></div>
+        <div class="nm n3 rv"><b>5.7<small>MB</small></b><span>existing model weights</span><p>2.87 million weights, small enough to run in a browser.</p></div>
+        <div class="nm n4 rv"><b>455</b><span>held-out test images</span><p>Used once, after the model was chosen.</p></div>
+      </div>
+      <div class="grid12 rv"><p class="nums-caveat">Measured once on held-out images from a single public dataset. The dataset has no patient identifiers, so related images may sit in both training and test sets. These are research results, not clinical performance. <a class="tlink" href="#research">read the full research</a></p></div>
+    </div>
+  </div>
+
+  <!-- E. privacy -->
+  <div class="wrap">
+    <div class="priv rv">
+      <figure class="priv-fig" aria-hidden="true"><canvas id="privFig"></canvas><figcaption class="note">fig. 02 · everything stays inside the frame.</figcaption></figure>
+      <div class="priv-copy">
+        <h2 class="h-big">your scan<br>stays <em>yours.</em></h2>
+        <p>Core MRI processing happens inside your browser. The image is read, checked and analyzed on your device, and it does not need to be uploaded to a server. Nothing is kept after you clear the session or close the tab.</p>
+        <p class="note">The optional voice input and online AI answers are separate. They use external services and send text, never the image. The app works fully without them.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- F. closing -->
+  <div class="closing">
+    <div class="wrap">
+      <h2 class="h-hero rv"><span>understand more.</span><span class="l2"><em>assume less.</em></span></h2>
+      <p class="rv"><a class="pill" href="#analyze">explore neuroscan.</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== ANALYZE (the studio) ============================== -->
+<section class="view" id="view-studio" data-view="studio" hidden>
+  <h1 class="sr">Analysis Studio</h1>
+  <div class="wrap st-top">
+    <ol class="steps" id="steps" aria-label="Progress">
+      <li aria-current="step"><span>01</span> <b data-i18n="step.1">upload</b></li><li><span>02</span> <b data-i18n="step.2">analyze</b></li><li><span>03</span> <b data-i18n="step.3">understand</b></li>
+    </ol>
+    <div class="seg lang" role="group" aria-label="Interface language"><button type="button" data-lang="en" aria-pressed="true" lang="en">EN</button><button type="button" data-lang="hi" aria-pressed="false" lang="hi">हिंदी</button><button type="button" data-lang="hg" aria-pressed="false">Hinglish</button></div>
+    <div class="model-status" id="modelStatus" aria-live="polite"><span class="note" id="modelTxt">loading the model</span><div class="bar"><i id="modelBar"></i></div></div>
+  </div>
+
+  <!-- 01 upload -->
+  <div class="wrap st1" id="stage1">
+    <h2 class="h-big" data-i18n-html="s1.head">bring <em>a scan.</em></h2>
+    <div class="grid12 st1-body">
+      <div class="crop drop" id="drop" tabindex="0" role="button" aria-label="Choose or drop an MRI image">
+        <p class="drop-t" data-i18n="s1.drop">drop a brain MRI image here</p>
+        <button class="pill" id="pickBtn" type="button" data-i18n="s1.choose">choose a file</button>
+        <p class="note" data-i18n="s1.fmt">JPG or PNG, up to 25 MB</p>
+        <input type="file" id="fileIn" accept="image/jpeg,image/png" hidden>
+      </div>
+      <div class="st1-side">
+        <p class="note"><i class="ring"></i><span data-i18n="s1.samples">or open a public sample</span></p>
+        <div class="sample-row">
+          <button type="button" data-sample="glioma" aria-label="Sample A"><img data-simg="glioma" alt=""><span class="note">A</span></button>
+          <button type="button" data-sample="meningioma" aria-label="Sample B"><img data-simg="meningioma" alt=""><span class="note">B</span></button>
+          <button type="button" data-sample="pituitary" aria-label="Sample C"><img data-simg="pituitary" alt=""><span class="note">C</span></button>
+          <button type="button" data-sample="notumor" aria-label="Sample D"><img data-simg="notumor" alt=""><span class="note">D</span></button>
+        </div>
+        <p class="body-l" data-i18n="s1.priv">Your image stays on this device. It is read and analyzed in this browser tab and is never uploaded.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 02 analyze -->
+  <div class="wrap grid12 st2" id="stage2" hidden>
+    <div class="st2-img">
+      <div class="crop"><div class="exp-frame"><img id="prevImg" alt="The image you chose">
+        <div class="stage-prog" id="stageProg" hidden><span id="stageProgTxt">analyzing</span><div class="bar"><i id="stageBar"></i></div></div></div></div>
+      <p class="note fname" id="fname">–</p>
+    </div>
+    <div class="st2-side" aria-live="polite">
+      <p class="note"><i class="ring"></i>scanguard</p>
+      <h2 class="h-mid" id="anHead">checking the image.</h2>
+      <p class="body-l" id="anDetail"></p>
+      <ul class="checks" id="checks"></ul>
+      <div class="row st-actions">
+        <button class="pill" id="analyzeBtn" type="button" disabled>analyze scan</button>
+        <button class="tlink" id="anotherBtn" type="button" data-i18n="btn.another">choose another image</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 03 understand -->
+  <div id="stage3" hidden>
+    <div class="wrap grid12 st3">
+      <div class="st3-view">
+        <div class="vbar">
+          <div class="seg" role="group" aria-label="View">
+            <button type="button" data-mode="overlay" aria-pressed="true">Grad-CAM</button><button type="button" data-mode="original" aria-pressed="false" data-i18n="v.orig">original</button><button type="button" data-mode="side" aria-pressed="false" data-i18n="v.side">side by side</button>
+          </div>
+          <label class="slider note"><span data-i18n="v.heat">heatmap</span><input type="range" id="opacity" min="0" max="100" value="65" aria-label="Heatmap opacity"></label>
+          <div class="zoom note" role="group" aria-label="Zoom">
+            <button class="icon-btn" type="button" id="zoomOut" aria-label="Zoom out">−</button><span id="zoomTxt">100%</span><button class="icon-btn" type="button" id="zoomIn" aria-label="Zoom in">+</button><button class="tlink sm" type="button" id="zoomReset" data-i18n="v.reset">reset</button>
+          </div>
+        </div>
+        <div class="crop">
+          <div class="stage mode-overlay" id="stage" tabindex="0" aria-label="Image viewer. When zoomed in, drag or use the arrow keys to move the image.">
+            <div class="pane pane-a"><span class="pane-tag">original</span><div class="zoomable"><img id="imgA" alt="Original MRI image" draggable="false"></div></div>
+            <div class="pane pane-b"><span class="pane-tag" id="paneBTag">Grad-CAM</span><div class="zoomable"><img id="imgB" alt="" draggable="false"><canvas id="heat" aria-label="Grad-CAM heatmap"></canvas></div></div>
+          </div>
+        </div>
+        <div class="legend note"><span data-i18n="v.less">less influence</span><i></i><span data-i18n="v.more">more influence</span></div>
+      </div>
+
+      <aside class="st-res" id="resMain" aria-label="Analysis results" aria-live="polite">
+        <p class="note st-state" id="stBadge">no result</p>
+        <h2 class="h-mid" id="resHead">awaiting a scan</h2>
+        <p class="body-l" id="resDetail"></p>
+        <ul class="reasons" id="reasons" hidden></ul>
+
+        <div class="score">
+          <div class="score-top"><span class="note" data-i18n="l.tumorScore">combined tumor score</span><b id="s1Val">–</b></div>
+          <div class="meter-track"><i id="s1Fill"></i><em class="tick lo"></em><em class="tick hi"></em></div>
+          <p class="note"><span data-i18n="l.stage1">stage 1</span> · <span id="s1Tag">–</span> · <span data-i18n="l.marks">marks at 30% and 70%</span></p>
+        </div>
+
+        <div class="score">
+          <p class="note" data-i18n="l.classScores">class scores</p>
+          <div class="dist" id="dist"></div>
+        </div>
+
+        <ul class="facts">
+          <li><span data-i18n="l.type">stage 2 · type</span><b id="s2Tag">–</b></li>
+          <li><span data-i18n="l.quality">input quality</span><b id="qTxt">–</b></li>
+          <li><span data-i18n="l.time">read on this device in</span><b id="ntMs">–</b></li>
+        </ul>
+
+        <div class="row st-actions">
+          <button class="pill" id="pdfBtn" type="button" disabled data-i18n="btn.report">download report</button>
+          <button class="tlink" id="newBtn" type="button" data-i18n="btn.new">start a new scan</button>
+        </div>
+        <p class="note" id="actNote" data-i18n="note.scores">Scores are calibrated on validation data. A research output, not a diagnosis.</p>
+      </aside>
+    </div>
+
+    <div class="wrap accs">
+      <details class="acc">
+        <summary><span data-i18n="a.explain">explain this prediction</span></summary>
+        <div class="acc-body grid12">
+          <div class="acc-l">
+            <p id="s2Txt"></p>
+            <p id="camNote" data-i18n="cam.note">Grad-CAM highlights the regions that influenced the model's prediction. It is a coarse 7 × 7 map of influence and is not a clinically validated tumor outline.</p>
+            <button class="tlink" id="speakBtn" type="button" disabled data-i18n="btn.speak">read the result aloud</button>
+          </div>
+          <ul class="facts acc-r">
+            <li><span data-i18n="f.top">highest class score</span><b id="ntTop">–</b></li>
+            <li><span data-i18n="f.gap">gap to the next class</span><b id="ntMargin">–</b></li>
+            <li><span data-i18n="f.stab">stability test</span><b id="ntStab">not run</b></li>
+            <li><span data-i18n="f.rule">rule</span><b id="ruleTxt">–</b></li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary><span data-i18n="a.stab">prediction stability test</span></summary>
+        <div class="acc-body">
+          <p class="body-l" data-i18n="stab.intro">Runs the model twice more, on a slightly brighter copy and a slightly rotated copy, and compares the three readings. Consistent predictions are not necessarily correct predictions.</p>
+          <p><button class="pill ghost" id="stabBtn" type="button" disabled data-i18n="btn.runStab">run the test</button></p>
+          <div id="stabOut" class="stab-out"></div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary><span data-i18n="a.cmp">compare several scans</span></summary>
+        <div class="acc-body">
+          <p class="body-l" data-i18n="cmp.intro">Reads up to five images one after another. They are treated as separate 2D images; this is not a 3D MRI analysis.</p>
+          <div class="row"><button class="pill ghost" id="cmpBtn" type="button" data-i18n="btn.cmp">choose up to 5 images</button><button class="tlink" id="cmpSamples" type="button" data-i18n="btn.cmpS">use the four samples</button><input type="file" id="cmpIn" accept="image/jpeg,image/png" multiple hidden></div>
+          <div id="cmpOut"></div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary><span data-i18n="a.tech">technical details</span></summary>
+        <div class="acc-body grid12">
+          <ul class="facts acc-l">
+            <li><span>model version</span><b id="ntVer">–</b></li>
+            <li><span>architecture</span><b>MobileNetV2 features, 1,280-512-4 head</b></li>
+            <li><span>input</span><b>224 × 224, ImageNet normalisation</b></li>
+            <li><span>weights</span><b>2.87 million, 5.7 MB</b></li>
+            <li><span>runs in</span><b>a Web Worker on this device</b></li>
+          </ul>
+          <div class="acc-r"><p class="note">scanguard checks for this image</p><ul class="checks" id="checks3"></ul></div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary><span data-i18n="a.hist">session history</span></summary>
+        <div class="acc-body">
+          <p class="body-l" data-i18n="hist.intro">Scans from this session. They live only in this tab's memory and disappear when you clear the session or close the tab.</p>
+          <div class="hist" id="hist"></div>
+          <p><button class="tlink danger" id="clearBtn" type="button" data-i18n="btn.clear">clear the session</button></p>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary><span data-i18n="a.ask">educational assistant</span></summary>
+        <div class="acc-body">
+          <p class="body-l" data-i18n="ask.intro">Answers come from a built-in knowledge base and work offline. It explains; it does not diagnose or advise treatment.</p>
+          <div class="qgrid" id="qgrid"></div>
+          <div class="log" id="askLog" aria-live="polite"><div class="msg a"><p data-i18n="ask.hello">Choose a question above or type your own.</p></div></div>
+          <form class="askform" id="askForm">
+            <input type="text" id="askIn" maxlength="300" autocomplete="off" aria-label="Your question" placeholder="Type a question" data-i18n-ph="ask.ph">
+            <button class="tlink" id="micBtn" type="button" hidden title="Voice input needs an internet connection" data-i18n="btn.mic">speak (online)</button>
+            <button class="pill" type="submit" data-i18n="btn.ask">ask</button>
+          </form>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <div class="wrap"><p class="note st-disclaimer" data-i18n="disclaimer">NeuroScan is an educational and research prototype. It is not a medical diagnostic device and must not replace professional medical evaluation.</p></div>
+</section>
+
+<!-- ============================== RESEARCH ============================== -->
+<section class="view" id="view-research" data-view="research" hidden>
+  <div class="wrap rs-hero">
+    <p class="note"><i class="ring"></i>research</p>
+    <h1 class="h-hero"><span>what it can do,</span><span class="l2"><em>and how we know.</em></span></h1>
+    <div class="grid12"><p class="body-l rs-lead">Every number on this page comes from this project's own training runs and test files. They describe one public dataset. None of it is clinical performance.</p></div>
+    <ol class="rs-toc note"><li><a href="#research" data-jump="rs1">01 objective</a></li><li><a href="#research" data-jump="rs2">02 dataset and method</a></li><li><a href="#research" data-jump="rs3">03 architecture</a></li><li><a href="#research" data-jump="rs4">04 evaluation</a></li><li><a href="#research" data-jump="rs5">05 explainability</a></li><li><a href="#research" data-jump="rs6">06 optimization</a></li><li><a href="#research" data-jump="rs7">07 limits and future work</a></li></ol>
+  </div>
+
+  <!-- 01 -->
+  <article class="rs" id="rs1"><div class="wrap grid12 rv">
+    <p class="ess-no" aria-hidden="true">01</p>
+    <div class="rs-copy"><p class="note">research objective</p>
+      <h2 class="h-mid">can a small model be <em>honest about what it sees?</em></h2></div>
+    <div class="rs-text"><p class="body-l">The aim is not the highest score. It is to show that a 5.7 MB model can read a brain MRI image on an ordinary device, show what influenced its answer, and say clearly when it does not know.</p>
+      <ul class="facts"><li><span>understands</span><b>four-class reading in two stages</b></li><li><span>explains</span><b>Grad-CAM on every reading</b></li><li><span>doubts</span><b>calibrated scores, three output states</b></li><li><span>respects privacy</span><b>runs in the browser, works offline</b></li></ul></div>
+  </div></article>
+
+  <!-- 02 -->
+  <article class="rs" id="rs2"><div class="wrap rv">
+    <div class="grid12"><p class="ess-no" aria-hidden="true">02</p>
+      <div class="rs-copy"><p class="note">dataset and methodology</p><h2 class="h-mid">3,027 images, <em>one dot for every ten.</em></h2></div>
+      <div class="rs-text"><p class="body-l">3,264 labelled images came from the public dataset by Bhuvaji et al. 237 exact duplicate files were removed. The no tumor class is the smallest, at 352.</p></div></div>
+    <figure class="rs-fig"><svg class="fig-svg" viewBox="0 0 612 180" role="img" aria-label="Unit chart: meningioma 927, glioma 902, pituitary 846, no tumor 352 images. One dot is ten images."><circle cx="6" cy="126" r="3.6"/><circle cx="18" cy="126" r="3.6"/><circle cx="30" cy="126" r="3.6"/><circle cx="42" cy="126" r="3.6"/><circle cx="54" cy="126" r="3.6"/><circle cx="66" cy="126" r="3.6"/><circle cx="78" cy="126" r="3.6"/><circle cx="90" cy="126" r="3.6"/><circle cx="102" cy="126" r="3.6"/><circle cx="114" cy="126" r="3.6"/><circle cx="6" cy="114" r="3.6"/><circle cx="18" cy="114" r="3.6"/><circle cx="30" cy="114" r="3.6"/><circle cx="42" cy="114" r="3.6"/><circle cx="54" cy="114" r="3.6"/><circle cx="66" cy="114" r="3.6"/><circle cx="78" cy="114" r="3.6"/><circle cx="90" cy="114" r="3.6"/><circle cx="102" cy="114" r="3.6"/><circle cx="114" cy="114" r="3.6"/><circle cx="6" cy="102" r="3.6"/><circle cx="18" cy="102" r="3.6"/><circle cx="30" cy="102" r="3.6"/><circle cx="42" cy="102" r="3.6"/><circle cx="54" cy="102" r="3.6"/><circle cx="66" cy="102" r="3.6"/><circle cx="78" cy="102" r="3.6"/><circle cx="90" cy="102" r="3.6"/><circle cx="102" cy="102" r="3.6"/><circle cx="114" cy="102" r="3.6"/><circle cx="6" cy="90" r="3.6"/><circle cx="18" cy="90" r="3.6"/><circle cx="30" cy="90" r="3.6"/><circle cx="42" cy="90" r="3.6"/><circle cx="54" cy="90" r="3.6"/><circle cx="66" cy="90" r="3.6"/><circle cx="78" cy="90" r="3.6"/><circle cx="90" cy="90" r="3.6"/><circle cx="102" cy="90" r="3.6"/><circle cx="114" cy="90" r="3.6"/><circle cx="6" cy="78" r="3.6"/><circle cx="18" cy="78" r="3.6"/><circle cx="30" cy="78" r="3.6"/><circle cx="42" cy="78" r="3.6"/><circle cx="54" cy="78" r="3.6"/><circle cx="66" cy="78" r="3.6"/><circle cx="78" cy="78" r="3.6"/><circle cx="90" cy="78" r="3.6"/><circle cx="102" cy="78" r="3.6"/><circle cx="114" cy="78" r="3.6"/><circle cx="6" cy="66" r="3.6"/><circle cx="18" cy="66" r="3.6"/><circle cx="30" cy="66" r="3.6"/><circle cx="42" cy="66" r="3.6"/><circle cx="54" cy="66" r="3.6"/><circle cx="66" cy="66" r="3.6"/><circle cx="78" cy="66" r="3.6"/><circle cx="90" cy="66" r="3.6"/><circle cx="102" cy="66" r="3.6"/><circle cx="114" cy="66" r="3.6"/><circle cx="6" cy="54" r="3.6"/><circle cx="18" cy="54" r="3.6"/><circle cx="30" cy="54" r="3.6"/><circle cx="42" cy="54" r="3.6"/><circle cx="54" cy="54" r="3.6"/><circle cx="66" cy="54" r="3.6"/><circle cx="78" cy="54" r="3.6"/><circle cx="90" cy="54" r="3.6"/><circle cx="102" cy="54" r="3.6"/><circle cx="114" cy="54" r="3.6"/><circle cx="6" cy="42" r="3.6"/><circle cx="18" cy="42" r="3.6"/><circle cx="30" cy="42" r="3.6"/><circle cx="42" cy="42" r="3.6"/><circle cx="54" cy="42" r="3.6"/><circle cx="66" cy="42" r="3.6"/><circle cx="78" cy="42" r="3.6"/><circle cx="90" cy="42" r="3.6"/><circle cx="102" cy="42" r="3.6"/><circle cx="114" cy="42" r="3.6"/><circle cx="6" cy="30" r="3.6"/><circle cx="18" cy="30" r="3.6"/><circle cx="30" cy="30" r="3.6"/><circle cx="42" cy="30" r="3.6"/><circle cx="54" cy="30" r="3.6"/><circle cx="66" cy="30" r="3.6"/><circle cx="78" cy="30" r="3.6"/><circle cx="90" cy="30" r="3.6"/><circle cx="102" cy="30" r="3.6"/><circle cx="114" cy="30" r="3.6"/><circle cx="6" cy="18" r="3.6"/><circle cx="18" cy="18" r="3.6"/><circle cx="30" cy="18" r="3.6"/><text x="0" y="156" class="t">meningioma</text><text x="0" y="174" class="n">927</text><circle cx="170" cy="126" r="3.6"/><circle cx="182" cy="126" r="3.6"/><circle cx="194" cy="126" r="3.6"/><circle cx="206" cy="126" r="3.6"/><circle cx="218" cy="126" r="3.6"/><circle cx="230" cy="126" r="3.6"/><circle cx="242" cy="126" r="3.6"/><circle cx="254" cy="126" r="3.6"/><circle cx="266" cy="126" r="3.6"/><circle cx="278" cy="126" r="3.6"/><circle cx="170" cy="114" r="3.6"/><circle cx="182" cy="114" r="3.6"/><circle cx="194" cy="114" r="3.6"/><circle cx="206" cy="114" r="3.6"/><circle cx="218" cy="114" r="3.6"/><circle cx="230" cy="114" r="3.6"/><circle cx="242" cy="114" r="3.6"/><circle cx="254" cy="114" r="3.6"/><circle cx="266" cy="114" r="3.6"/><circle cx="278" cy="114" r="3.6"/><circle cx="170" cy="102" r="3.6"/><circle cx="182" cy="102" r="3.6"/><circle cx="194" cy="102" r="3.6"/><circle cx="206" cy="102" r="3.6"/><circle cx="218" cy="102" r="3.6"/><circle cx="230" cy="102" r="3.6"/><circle cx="242" cy="102" r="3.6"/><circle cx="254" cy="102" r="3.6"/><circle cx="266" cy="102" r="3.6"/><circle cx="278" cy="102" r="3.6"/><circle cx="170" cy="90" r="3.6"/><circle cx="182" cy="90" r="3.6"/><circle cx="194" cy="90" r="3.6"/><circle cx="206" cy="90" r="3.6"/><circle cx="218" cy="90" r="3.6"/><circle cx="230" cy="90" r="3.6"/><circle cx="242" cy="90" r="3.6"/><circle cx="254" cy="90" r="3.6"/><circle cx="266" cy="90" r="3.6"/><circle cx="278" cy="90" r="3.6"/><circle cx="170" cy="78" r="3.6"/><circle cx="182" cy="78" r="3.6"/><circle cx="194" cy="78" r="3.6"/><circle cx="206" cy="78" r="3.6"/><circle cx="218" cy="78" r="3.6"/><circle cx="230" cy="78" r="3.6"/><circle cx="242" cy="78" r="3.6"/><circle cx="254" cy="78" r="3.6"/><circle cx="266" cy="78" r="3.6"/><circle cx="278" cy="78" r="3.6"/><circle cx="170" cy="66" r="3.6"/><circle cx="182" cy="66" r="3.6"/><circle cx="194" cy="66" r="3.6"/><circle cx="206" cy="66" r="3.6"/><circle cx="218" cy="66" r="3.6"/><circle cx="230" cy="66" r="3.6"/><circle cx="242" cy="66" r="3.6"/><circle cx="254" cy="66" r="3.6"/><circle cx="266" cy="66" r="3.6"/><circle cx="278" cy="66" r="3.6"/><circle cx="170" cy="54" r="3.6"/><circle cx="182" cy="54" r="3.6"/><circle cx="194" cy="54" r="3.6"/><circle cx="206" cy="54" r="3.6"/><circle cx="218" cy="54" r="3.6"/><circle cx="230" cy="54" r="3.6"/><circle cx="242" cy="54" r="3.6"/><circle cx="254" cy="54" r="3.6"/><circle cx="266" cy="54" r="3.6"/><circle cx="278" cy="54" r="3.6"/><circle cx="170" cy="42" r="3.6"/><circle cx="182" cy="42" r="3.6"/><circle cx="194" cy="42" r="3.6"/><circle cx="206" cy="42" r="3.6"/><circle cx="218" cy="42" r="3.6"/><circle cx="230" cy="42" r="3.6"/><circle cx="242" cy="42" r="3.6"/><circle cx="254" cy="42" r="3.6"/><circle cx="266" cy="42" r="3.6"/><circle cx="278" cy="42" r="3.6"/><circle cx="170" cy="30" r="3.6"/><circle cx="182" cy="30" r="3.6"/><circle cx="194" cy="30" r="3.6"/><circle cx="206" cy="30" r="3.6"/><circle cx="218" cy="30" r="3.6"/><circle cx="230" cy="30" r="3.6"/><circle cx="242" cy="30" r="3.6"/><circle cx="254" cy="30" r="3.6"/><circle cx="266" cy="30" r="3.6"/><circle cx="278" cy="30" r="3.6"/><text x="164" y="156" class="t">glioma</text><text x="164" y="174" class="n">902</text><circle cx="334" cy="126" r="3.6"/><circle cx="346" cy="126" r="3.6"/><circle cx="358" cy="126" r="3.6"/><circle cx="370" cy="126" r="3.6"/><circle cx="382" cy="126" r="3.6"/><circle cx="394" cy="126" r="3.6"/><circle cx="406" cy="126" r="3.6"/><circle cx="418" cy="126" r="3.6"/><circle cx="430" cy="126" r="3.6"/><circle cx="442" cy="126" r="3.6"/><circle cx="334" cy="114" r="3.6"/><circle cx="346" cy="114" r="3.6"/><circle cx="358" cy="114" r="3.6"/><circle cx="370" cy="114" r="3.6"/><circle cx="382" cy="114" r="3.6"/><circle cx="394" cy="114" r="3.6"/><circle cx="406" cy="114" r="3.6"/><circle cx="418" cy="114" r="3.6"/><circle cx="430" cy="114" r="3.6"/><circle cx="442" cy="114" r="3.6"/><circle cx="334" cy="102" r="3.6"/><circle cx="346" cy="102" r="3.6"/><circle cx="358" cy="102" r="3.6"/><circle cx="370" cy="102" r="3.6"/><circle cx="382" cy="102" r="3.6"/><circle cx="394" cy="102" r="3.6"/><circle cx="406" cy="102" r="3.6"/><circle cx="418" cy="102" r="3.6"/><circle cx="430" cy="102" r="3.6"/><circle cx="442" cy="102" r="3.6"/><circle cx="334" cy="90" r="3.6"/><circle cx="346" cy="90" r="3.6"/><circle cx="358" cy="90" r="3.6"/><circle cx="370" cy="90" r="3.6"/><circle cx="382" cy="90" r="3.6"/><circle cx="394" cy="90" r="3.6"/><circle cx="406" cy="90" r="3.6"/><circle cx="418" cy="90" r="3.6"/><circle cx="430" cy="90" r="3.6"/><circle cx="442" cy="90" r="3.6"/><circle cx="334" cy="78" r="3.6"/><circle cx="346" cy="78" r="3.6"/><circle cx="358" cy="78" r="3.6"/><circle cx="370" cy="78" r="3.6"/><circle cx="382" cy="78" r="3.6"/><circle cx="394" cy="78" r="3.6"/><circle cx="406" cy="78" r="3.6"/><circle cx="418" cy="78" r="3.6"/><circle cx="430" cy="78" r="3.6"/><circle cx="442" cy="78" r="3.6"/><circle cx="334" cy="66" r="3.6"/><circle cx="346" cy="66" r="3.6"/><circle cx="358" cy="66" r="3.6"/><circle cx="370" cy="66" r="3.6"/><circle cx="382" cy="66" r="3.6"/><circle cx="394" cy="66" r="3.6"/><circle cx="406" cy="66" r="3.6"/><circle cx="418" cy="66" r="3.6"/><circle cx="430" cy="66" r="3.6"/><circle cx="442" cy="66" r="3.6"/><circle cx="334" cy="54" r="3.6"/><circle cx="346" cy="54" r="3.6"/><circle cx="358" cy="54" r="3.6"/><circle cx="370" cy="54" r="3.6"/><circle cx="382" cy="54" r="3.6"/><circle cx="394" cy="54" r="3.6"/><circle cx="406" cy="54" r="3.6"/><circle cx="418" cy="54" r="3.6"/><circle cx="430" cy="54" r="3.6"/><circle cx="442" cy="54" r="3.6"/><circle cx="334" cy="42" r="3.6"/><circle cx="346" cy="42" r="3.6"/><circle cx="358" cy="42" r="3.6"/><circle cx="370" cy="42" r="3.6"/><circle cx="382" cy="42" r="3.6"/><circle cx="394" cy="42" r="3.6"/><circle cx="406" cy="42" r="3.6"/><circle cx="418" cy="42" r="3.6"/><circle cx="430" cy="42" r="3.6"/><circle cx="442" cy="42" r="3.6"/><circle cx="334" cy="30" r="3.6"/><circle cx="346" cy="30" r="3.6"/><circle cx="358" cy="30" r="3.6"/><circle cx="370" cy="30" r="3.6"/><circle cx="382" cy="30" r="3.6"/><text x="328" y="156" class="t">pituitary</text><text x="328" y="174" class="n">846</text><circle cx="498" cy="126" r="3.6"/><circle cx="510" cy="126" r="3.6"/><circle cx="522" cy="126" r="3.6"/><circle cx="534" cy="126" r="3.6"/><circle cx="546" cy="126" r="3.6"/><circle cx="558" cy="126" r="3.6"/><circle cx="570" cy="126" r="3.6"/><circle cx="582" cy="126" r="3.6"/><circle cx="594" cy="126" r="3.6"/><circle cx="606" cy="126" r="3.6"/><circle cx="498" cy="114" r="3.6"/><circle cx="510" cy="114" r="3.6"/><circle cx="522" cy="114" r="3.6"/><circle cx="534" cy="114" r="3.6"/><circle cx="546" cy="114" r="3.6"/><circle cx="558" cy="114" r="3.6"/><circle cx="570" cy="114" r="3.6"/><circle cx="582" cy="114" r="3.6"/><circle cx="594" cy="114" r="3.6"/><circle cx="606" cy="114" r="3.6"/><circle cx="498" cy="102" r="3.6"/><circle cx="510" cy="102" r="3.6"/><circle cx="522" cy="102" r="3.6"/><circle cx="534" cy="102" r="3.6"/><circle cx="546" cy="102" r="3.6"/><circle cx="558" cy="102" r="3.6"/><circle cx="570" cy="102" r="3.6"/><circle cx="582" cy="102" r="3.6"/><circle cx="594" cy="102" r="3.6"/><circle cx="606" cy="102" r="3.6"/><circle cx="498" cy="90" r="3.6"/><circle cx="510" cy="90" r="3.6"/><circle cx="522" cy="90" r="3.6"/><circle cx="534" cy="90" r="3.6"/><circle cx="546" cy="90" r="3.6"/><text x="492" y="156" class="t">no tumor</text><text x="492" y="174" class="n">352</text></svg><figcaption class="note">fig. 03 · images per class after de-duplication. one dot = 10 images.</figcaption></figure>
+    <div class="grid12 rs-row">
+      <div class="rs-half">
+        <p class="note">how the images were split</p>
+        <div class="split" role="img" aria-label="Split: 2,118 training, 454 validation, 455 test"><i style="flex:2118"><b>2,118</b><span>training · 70%</span></i><i style="flex:454" class="v"><b>454</b><span>validation</span></i><i style="flex:455" class="t"><b>455</b><span>test</span></i></div>
+        <p class="note">Stratified by class with a fixed seed. Validation chose the model and tuned the thresholds. The test set was used only to report.</p>
+      </div>
+      <div class="rs-half">
+        <p class="note">classifier heads compared on validation</p>
+        <div class="bars4" role="img" aria-label="Validation accuracy: logistic regression 86.8%, SVM 92.3%, neural net 512 units 91.4% (chosen), neural net 1024 and 256 units 91.0%">
+          <div><span>logistic regression</span><i style="--w:86.8%"></i><b>86.8%</b></div>
+          <div><span>SVM, RBF kernel</span><i style="--w:92.3%"></i><b>92.3%</b></div>
+          <div class="on"><span>neural net 512 · chosen</span><i style="--w:91.4%"></i><b>91.4%</b></div>
+          <div><span>neural net 1,024-256</span><i style="--w:91.0%"></i><b>91.0%</b></div>
+        </div>
+        <p class="note">The chosen network is 4 validation images behind the SVM, within noise. It outputs class scores and is simple to run in a browser.</p>
+      </div>
+    </div>
+    <ol class="rs-steps"><li><b>features.</b> each image is resized to 224 × 224 and passed through a frozen MobileNetV2.</li><li><b>augmentation.</b> each training image is used six ways: original, mirrored, and four rotated, cropped and brightness-shifted copies.</li><li><b>choice.</b> the head is chosen on validation data only.</li><li><b>test.</b> the chosen model is graded once on 455 held-out images.</li></ol>
+  </div></article>
+
+  <!-- 03 -->
+  <article class="rs" id="rs3"><div class="wrap rv">
+    <div class="grid12"><p class="ess-no" aria-hidden="true">03</p>
+      <div class="rs-copy"><p class="note">model architecture</p><h2 class="h-mid">one pass, <em>three things read from it.</em></h2></div>
+      <div class="rs-text"><p class="body-l">A borrowed backbone turns the image into 1,280 numbers. Only the small head after it was trained here. ScanGuard and Grad-CAM reuse what the pass already computed, so they add no second model.</p></div></div>
+    <figure class="rs-fig"><div class="scroll-x"><svg class="fig-svg arch-svg" viewBox="0 0 1180 400" role="img" aria-label="Architecture: a 224 by 224 image passes through 52 frozen MobileNetV2 convolution layers to a 7 by 7 by 1280 feature map, is averaged to 1280 features, then a trained head of 512 units gives four class scores. ScanGuard reads the 1280 features, Grad-CAM reads the feature map, and NeuroTrust calibrates the four scores.">
+<defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8" class="ln" fill="none"/></marker></defs>
+<g class="ln"><path d="M150 150H212" marker-end="url(#ah)"/><path d="M422 150H484" marker-end="url(#ah)"/><path d="M614 150H676" marker-end="url(#ah)"/><path d="M786 150H848" marker-end="url(#ah)"/><path d="M958 150H1020" marker-end="url(#ah)"/>
+<path d="M549 196V282" class="dash" marker-end="url(#ah)"/><path d="M731 196V282" class="dash" marker-end="url(#ah)"/><path d="M1090 196V282" class="dash" marker-end="url(#ah)"/></g>
+<rect x="30" y="100" width="120" height="100" class="bx"/><text x="90" y="146" text-anchor="middle" class="b">image</text><text x="90" y="166" text-anchor="middle" class="t">224 × 224 × 3</text>
+<g class="stack"><rect x="232" y="92" width="150" height="100"/><rect x="242" y="100" width="150" height="100"/><rect x="252" y="108" width="150" height="100"/><rect x="262" y="116" width="150" height="100" class="bx"/></g>
+<text x="337" y="160" text-anchor="middle" class="b">MobileNetV2</text><text x="337" y="180" text-anchor="middle" class="t">52 conv layers</text><text x="337" y="234" text-anchor="middle" class="t">frozen · pretrained on ImageNet</text>
+<rect x="494" y="104" width="110" height="92" class="bx"/><g class="grid7"><path d="M510 118h78M510 131h78M510 144h78M510 157h78M510 170h78M510 183h78M510 118v65M523 118v65M536 118v65M549 118v65M562 118v65M575 118v65M588 118v65"/></g><text x="549" y="88" text-anchor="middle" class="t">feature map 7 × 7 × 1,280</text>
+<rect x="686" y="104" width="100" height="92" class="bx"/><text x="736" y="146" text-anchor="middle" class="b">1,280</text><text x="736" y="166" text-anchor="middle" class="t">features</text><text x="736" y="88" text-anchor="middle" class="t">average</text>
+<rect x="858" y="104" width="100" height="92" class="bx hot"/><text x="908" y="146" text-anchor="middle" class="b">512</text><text x="908" y="166" text-anchor="middle" class="t">hidden units</text><text x="908" y="88" text-anchor="middle" class="t">trained head</text>
+<rect x="1030" y="104" width="120" height="92" class="bx hot"/><text x="1090" y="146" text-anchor="middle" class="b">4</text><text x="1090" y="166" text-anchor="middle" class="t">class scores</text>
+<text x="549" y="306" text-anchor="middle" class="b s">Grad-CAM</text><text x="549" y="326" text-anchor="middle" class="t">which cells of the map</text><text x="549" y="343" text-anchor="middle" class="t">raised the chosen score</text>
+<text x="731" y="306" text-anchor="middle" class="b s">ScanGuard</text><text x="731" y="326" text-anchor="middle" class="t">does this resemble</text><text x="731" y="343" text-anchor="middle" class="t">a brain MRI we know?</text>
+<text x="1090" y="306" text-anchor="middle" class="b s">NeuroTrust</text><text x="1090" y="326" text-anchor="middle" class="t">calibrate, then decide</text><text x="1090" y="343" text-anchor="middle" class="t">or abstain</text>
+<text x="30" y="386" class="t">solid: the reading · dashed: what is read off along the way · outlined in olive: the only parts trained for this project</text></svg></div><figcaption class="note">fig. 04 · model <b id="rVer">NS-MNV2-1.0</b> · 2.87 million weights stored as 16-bit floats.</figcaption></figure>
+  </div></article>
+
+  <!-- 04 -->
+  <article class="rs" id="rs4"><div class="wrap rv">
+    <div class="grid12"><p class="ess-no" aria-hidden="true">04</p>
+      <div class="rs-copy"><p class="note">evaluation</p><h2 class="h-mid">detection is easier <em>than naming.</em></h2></div>
+      <div class="rs-text"><p class="body-l">Detection asks one question: tumor or no tumor. Classification asks for the exact class out of four. Glioma and meningioma are confused with each other in 32 of the 47 errors, and both still count as a tumor found.</p></div></div>
+    <div class="grid12 rs-nums">
+      <div class="nm n1"><b>98.5<small>%</small></b><span>tumor detection accuracy</span><p>448 of 455 test images.</p></div>
+      <div class="nm n2"><b>89.7<small>%</small></b><span>four-class accuracy</span><p>408 of 455.</p></div>
+      <div class="nm n3"><b>99.0<small>%</small></b><span>sensitivity</span><p>398 of 402 tumors flagged.</p></div>
+      <div class="nm n4"><b>94.3<small>%</small></b><span>specificity</span><p>50 of 53 healthy scans cleared.</p></div>
+    </div>
+    <div class="grid12 rs-row">
+      <figure class="rs-half rs-fig"><svg class="fig-svg cmx" viewBox="0 0 488 462" role="img" aria-label="Confusion matrix. Glioma: 113 correct, 19 called meningioma, 3 no tumor, 1 pituitary. Meningioma: 13 called glioma, 120 correct, 1 no tumor, 5 pituitary. No tumor: 2 called glioma, 1 meningioma, 50 correct. Pituitary: 2 called meningioma, 125 correct."><text x="166.0" y="26" text-anchor="middle" class="t">glioma</text><text x="258.0" y="26" text-anchor="middle" class="t">meningioma</text><text x="350.0" y="26" text-anchor="middle" class="t">no tumor</text><text x="442.0" y="26" text-anchor="middle" class="t">pituitary</text><text x="0" y="94.0" class="t">glioma</text><circle cx="166.0" cy="90.0" r="38.0" class="d"/><text x="166.0" y="95.0" text-anchor="middle" class="nd">113</text><circle cx="258.0" cy="90.0" r="15.6" class="o"/><text x="258.0" y="121.59487095169433" text-anchor="middle" class="no">19</text><circle cx="350.0" cy="90.0" r="6.2" class="o"/><text x="350.0" y="112.19677335393186" text-anchor="middle" class="no">3</text><circle cx="442.0" cy="90.0" r="3.6" class="o"/><text x="442.0" y="109.57770876399967" text-anchor="middle" class="no">1</text><text x="0" y="186.0" class="t">meningioma</text><circle cx="166.0" cy="182.0" r="12.9" class="o"/><text x="166.0" y="210.89961239727768" text-anchor="middle" class="no">13</text><circle cx="258.0" cy="182.0" r="39.2" class="d"/><text x="258.0" y="187.0" text-anchor="middle" class="nd">120</text><circle cx="350.0" cy="182.0" r="3.6" class="o"/><text x="350.0" y="201.57770876399965" text-anchor="middle" class="no">1</text><circle cx="442.0" cy="182.0" r="8.0" class="o"/><text x="442.0" y="206.0" text-anchor="middle" class="no">5</text><text x="0" y="278.0" class="t">no tumor</text><circle cx="166.0" cy="274.0" r="5.1" class="o"/><text x="166.0" y="295.0596442562694" text-anchor="middle" class="no">2</text><circle cx="258.0" cy="274.0" r="3.6" class="o"/><text x="258.0" y="293.5777087639997" text-anchor="middle" class="no">1</text><circle cx="350.0" cy="274.0" r="25.3" class="d"/><text x="350.0" y="279.0" text-anchor="middle" class="nd">50</text><text x="442.0" y="279.0" text-anchor="middle" class="no">0</text><text x="0" y="370.0" class="t">pituitary</text><text x="166.0" y="371.0" text-anchor="middle" class="no">0</text><circle cx="258.0" cy="366.0" r="5.1" class="o"/><text x="258.0" y="387.0596442562694" text-anchor="middle" class="no">2</text><text x="350.0" y="371.0" text-anchor="middle" class="no">0</text><circle cx="442.0" cy="366.0" r="40.0" class="d"/><text x="442.0" y="371.0" text-anchor="middle" class="nd">125</text><text x="120" y="438" class="t">columns: what the model said · rows: the truth</text><text x="120" y="455" class="t">circle area = number of images</text></svg><figcaption class="note">fig. 05 · confusion matrix, 455 test images.</figcaption></figure>
+      <div class="rs-half">
+        <p class="note">per class, on the test set</p>
+        <div class="pr-chart" role="img" aria-label="Recall and precision per class. Pituitary: recall 98.4%, precision 95.4%. No tumor: 94.3%, 92.6%. Meningioma: 86.3%, 84.5%. Glioma: 83.1%, 88.3%.">
+          <div><span>pituitary<small>127 images</small></span><i style="--r:98.4%;--p:95.4%"></i><b>98.4 <em>95.4</em></b></div>
+          <div><span>no tumor<small>53 images</small></span><i style="--r:94.3%;--p:92.6%"></i><b>94.3 <em>92.6</em></b></div>
+          <div><span>meningioma<small>139 images</small></span><i style="--r:86.3%;--p:84.5%"></i><b>86.3 <em>84.5</em></b></div>
+          <div><span>glioma<small>136 images</small></span><i style="--r:83.1%;--p:88.3%"></i><b>83.1 <em>88.3</em></b></div>
+        </div>
+        <p class="note"><span class="key k1"></span>recall: how many images of the class it finds · <span class="key k2"></span><em>precision</em>: how often that answer is right. scale starts at 50%.</p>
+      </div>
+    </div>
+    <div class="grid12 rs-row">
+      <div class="rs-half">
+        <p class="note">neurotrust · what happens to the 455 test readings</p>
+        <div class="trust-strip" role="img" aria-label="Of 455 test readings: 383 shown as confident and correct, 21 shown as confident but wrong, 26 wrong and flagged uncertain, 25 correct but flagged uncertain">
+          <i style="flex:383" class="a"><b>383</b></i><i style="flex:21" class="b"><b>21</b></i><i style="flex:26" class="c"><b>26</b></i><i style="flex:25" class="d"><b>25</b></i></div>
+        <ul class="legend-l note"><li><span class="key a"></span>confident and correct</li><li><span class="key b"></span>confident but wrong</li><li><span class="key c"></span>wrong, flagged uncertain</li><li><span class="key d"></span>correct, flagged uncertain</li></ul>
+        <ul class="facts"><li><span>calibration error</span><b>8.1% raw → 2.5% calibrated</b></li><li><span>accuracy of confident readings</span><b>94.8%</b></li><li><span>wrong readings flagged</span><b>26 of 47 (7 before tuning)</b></li></ul>
+        <p class="note">Temperature scaling (T = 3.725) and the 70% threshold were chosen on the 454 validation images, requiring a confident reading for at least 90% of them. The test set only reports.</p>
+      </div>
+      <div class="rs-half">
+        <p class="note">scanguard · brain MRI check on held-out images</p>
+        <ul class="facts big"><li><span>brain MRI accepted</span><b>455 of 455</b></li><li><span>photos and synthetic images rejected</span><b>720 of 720</b></li><li><span>chest X-rays rejected</span><b>154 of 154</b></li><li><span>chest CT rejected</span><b>21 of 21</b></li></ul>
+        <p class="note">X-ray and CT come from held-out patients of the public covid-chestxray-dataset. The first version accepted 29 of 63 chest CT images and was retrained. The CT sample is small. Head CT and MRI of other body parts are untested.</p>
+      </div>
+    </div>
+  </div></article>
+
+  <!-- 05 -->
+  <article class="rs" id="rs5"><div class="wrap rv">
+    <div class="grid12"><p class="ess-no" aria-hidden="true">05</p>
+      <div class="rs-copy"><p class="note">explainability</p><h2 class="h-mid">forty-nine cells, <em>then a blur.</em></h2></div>
+      <div class="rs-text"><p class="body-l">Grad-CAM takes the last 7 × 7 feature map, weights each of its 1,280 channels by how much it raises the chosen class score, and adds them. The result is 49 numbers. Everything smoother than that is interpolation.</p></div></div>
+    <div class="grid12 rs-xai">
+      <figure><div class="crop"><div class="exp-frame"><img id="rsOrig" alt="Sample MRI image"></div></div><figcaption class="note">a public test scan</figcaption></figure>
+      <figure><div class="crop"><div class="exp-frame"><canvas id="rsGrid" width="350" height="350" aria-label="The raw 7 by 7 Grad-CAM values"></canvas><span class="pv-wait" id="rsWait">loading the model</span></div></div><figcaption class="note">the raw map: 49 values, computed now for <b id="rsCls">–</b></figcaption></figure>
+      <figure><div class="crop"><div class="exp-frame"><img id="rsImg" alt=""><canvas id="rsHeat" aria-label="Grad-CAM overlay"></canvas></div></div><figcaption class="note">the same map, smoothed and laid over the scan</figcaption></figure>
+    </div>
+    <p class="note rs-foot">fig. 06 · computed live in this browser by the real model. It shows influence on the prediction. It is not a tumor outline and is not clinically validated.</p>
+  </div></article>
+
+  <!-- 06 -->
+  <article class="rs" id="rs6"><div class="wrap grid12 rv">
+    <p class="ess-no" aria-hidden="true">06</p>
+    <div class="rs-copy"><p class="note">optimization</p><h2 class="h-mid">small enough <em>to stay local.</em></h2>
+      <p class="body-l">The model ships as one file and runs in a background worker, so the page stays responsive while it works.</p>
+      <p><button class="pill ghost" id="benchBtn" type="button">measure on this device</button></p>
+      <ul class="facts" id="benchOut"><li><span>result</span><b>not measured yet</b></li></ul>
+      <p class="note">Runs the model three times on a sample. Reference: about 0.5 to 1.1 s per image in headless Chromium on a 2-core cloud machine.</p></div>
+    <div class="rs-text">
+      <ul class="facts big">
+        <li><span>model file</span><b>5.7 MB</b></li>
+        <li><span>weights</span><b>2.87 million, 16-bit floats</b></li>
+        <li><span>engine</span><b>hand-written JavaScript, no library</b></li>
+        <li><span>same answer as Python</span><b>119 of 120 scans</b></li>
+        <li><span>shipped engine, full test set</span><b>409 of 455 correct</b></li>
+        <li><span>after first load</span><b>works with no internet</b></li>
+      </ul>
+      <p class="note">The browser first resized images differently from training, and 10 of the 40 least confident scans changed class. The resize was rewritten to match. The Python pipeline scores 408 of 455; the one-image difference comes from 16-bit rounding.</p>
+    </div>
+  </div></article>
+
+  <!-- 07 -->
+  <article class="rs" id="rs7"><div class="wrap rv">
+    <div class="grid12"><p class="ess-no" aria-hidden="true">07</p>
+      <div class="rs-copy"><p class="note">limitations and future work</p><h2 class="h-mid">what these numbers <em>do not show.</em></h2></div></div>
+    <ol class="limits">
+      <li><h3>possible data leakage</h3><p>The dataset has no patient identifiers, so images were split by file, not by patient. Related slices from one patient can sit in both training and test sets. Reported accuracy is likely higher than it would be on new patients.</p></li>
+      <li><h3>one dataset, one slice</h3><p>About 3,000 images from a single public source, each read as one flat picture. A radiologist reads the whole 3D study.</p></li>
+      <li><h3>a frozen backbone</h3><p>Only the final layers were trained. Fine-tuning the whole network is the clearest next step.</p></li>
+      <li><h3>calibrated here, not everywhere</h3><p>Scores are calibrated on validation images from the same dataset. 21 wrong readings on the test set still look confident.</p></li>
+      <li><h3>coarse explanations</h3><p>Grad-CAM is 49 values. It can point at the wrong region and cannot outline anything.</p></li>
+      <li><h3>no external validation</h3><p>The model has never been tested on images from another hospital or scanner, and has had no clinical or regulatory review.</p></li>
+    </ol>
+    <div class="grid12"><div class="rs-next"><p class="note">future work</p><p class="body-l">Fine-tune the full network on a GPU. Find a dataset with patient identifiers and split by patient. Test on images from other scanners. Extend ScanGuard to head CT and other MRI.</p></div></div>
+  </div></article>
+  <div class="wrap"><p class="note st-disclaimer">NeuroScan is an educational and research prototype. It is not a medical diagnostic device and must not replace professional medical evaluation.</p></div>
+</section>
+
+<!-- ============================== ABOUT ============================== -->
+<section class="view" id="view-about" data-view="about" hidden>
+  <div class="wrap rs-hero">
+    <p class="note"><i class="ring"></i>about</p>
+    <h1 class="h-hero"><span>a student project</span><span class="l2"><em>that shows its work.</em></span></h1>
+    <div class="grid12"><p class="body-l rs-lead">NeuroScan AI is a final-year engineering project: a lightweight, privacy-first, explainable and uncertainty-aware brain MRI analysis research platform.</p></div>
+  </div>
+
+  <article class="rs"><div class="wrap grid12 rv">
+    <p class="ess-no" aria-hidden="true">01</p>
+    <div class="rs-copy"><p class="note">purpose</p><h2 class="h-mid">understanding, <em>not diagnosis.</em></h2></div>
+    <div class="rs-text"><p class="body-l">The project asks what a responsible AI demo looks like. It reads one image, shows what influenced the reading, admits uncertainty and refuses inputs it cannot handle. It is built so that students can read every line and explain it.</p>
+      <ul class="ideas"><li><b>intelligence that understands.</b><span>a two-stage reading from one small model.</span></li><li><b>intelligence that explains.</b><span>a heatmap and plain-language reasons with every result.</span></li><li><b>intelligence that respects privacy.</b><span>the image never leaves the device.</span></li></ul></div>
+  </div></article>
+
+  <article class="rs"><div class="wrap grid12 rv">
+    <p class="ess-no" aria-hidden="true">02</p>
+    <div class="rs-copy"><p class="note">privacy-first philosophy</p><h2 class="h-mid">what stays, <em>and what leaves.</em></h2>
+      <p class="body-l">There is no analysis server. The only things that ever leave the device are optional, and none of them is the image.</p></div>
+    <div class="rs-text">
+      <p class="note">stays on this device</p>
+      <ul class="facts big"><li><span>the MRI image</span><b>browser memory only</b></li><li><span>results, heatmap, report</span><b>made and kept locally</b></li><li><span>session history</span><b>erased on clear or close</b></li><li><span>app and model</span><b>cached for offline use</b></li></ul>
+      <p class="note" style="margin-top:28px">leaves the device, only if you use it</p>
+      <ul class="facts"><li><span>voice input</span><b>your speech, to the browser's speech service</b></li><li><span>online AI answers</span><b>your typed question and the reading label</b></li><li><span>fonts</span><b>one request to Google Fonts on first visit</b></li></ul>
+      <p class="note">Checked in testing: across a full session no request carried image data.</p></div>
+  </div></article>
+
+  <article class="rs"><div class="wrap rv">
+    <div class="grid12"><p class="ess-no" aria-hidden="true">03</p>
+      <div class="rs-copy"><p class="note">technology</p><h2 class="h-mid">plain files, <em>no framework.</em></h2></div>
+      <div class="rs-text"><p class="body-l">Everything is HTML, CSS and JavaScript that a browser runs as written. No build step, no ML runtime, no database.</p></div></div>
+    <ul class="stack-list">
+      <li><span>interface</span><b>HTML, CSS, JavaScript</b></li>
+      <li><span>model</span><b>MobileNetV2 features, 1,280-512-4 head</b></li>
+      <li><span>inference</span><b>own engine in a Web Worker</b></li>
+      <li><span>input checks</span><b>ScanGuard, Canvas API</b></li>
+      <li><span>uncertainty</span><b>NeuroTrust, temperature scaling</b></li>
+      <li><span>explainability</span><b>Grad-CAM in the engine</b></li>
+      <li><span>offline</span><b>Service Worker, Cache API</b></li>
+      <li><span>report</span><b>own PDF writer</b></li>
+      <li><span>training</span><b>Python, scikit-learn, ONNX Runtime</b></li>
+      <li><span>hosting</span><b>static files on Vercel</b></li>
+    </ul>
+  </div></article>
+
+  <article class="rs"><div class="wrap grid12 rv">
+    <p class="ess-no" aria-hidden="true">04</p>
+    <div class="rs-copy"><p class="note">team and credits</p><h2 class="h-mid">the people <em>and the data.</em></h2></div>
+    <div class="rs-text">
+      <p class="note">project team</p>
+      <ul class="facts big" id="team-list"><li><span>team member</span><b class="tba">name to be added</b></li><li><span>team member</span><b class="tba">name to be added</b></li><li><span>team member</span><b class="tba">name to be added</b></li><li><span>project guide</span><b class="tba">name to be added</b></li></ul>
+      <p class="note" style="margin-top:28px">built on</p>
+      <ul class="facts"><li><span>MRI dataset</span><b><a class="link" href="https://github.com/SartajBhuvaji/Brain-Tumor-Classification-DataSet" rel="noopener noreferrer">Brain Tumor Classification (MRI), Bhuvaji et al.</a></b></li><li><span>backbone weights</span><b>MobileNetV2, ONNX Model Zoo</b></li><li><span>ScanGuard negatives</span><b>ImageNet sample images; covid-chestxray-dataset, Cohen et al.</b></li></ul>
+      <p class="rs-cta"><a class="pill" href="#analyze">analyze a scan</a><a class="tlink" href="#research">read the research</a></p></div>
+  </div></article>
+  <div class="wrap"><p class="note st-disclaimer">NeuroScan is an educational and research prototype. It is not a medical diagnostic device and must not replace professional medical evaluation.</p></div>
+</section>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <div class="foot-grid">
+    <div><a class="brand" href="#home">neuroscan<i></i></a><p>NeuroScan AI. Seeing beyond the scan.<br>A final-year engineering research project.</p></div>
+    <div><h4>explore</h4><ul><li><a href="#analyze">analyze a scan</a></li><li><a href="#research">research</a></li><li><a href="#about">about</a></li></ul></div>
+    <div><h4>project</h4><ul><li><a href="#about">project team</a></li><li><a href="#research">limitations</a></li></ul></div>
+    <div><h4>credits</h4><ul><li><a href="https://github.com/SartajBhuvaji/Brain-Tumor-Classification-DataSet" rel="noopener noreferrer">Dataset: Brain Tumor Classification (MRI), Bhuvaji et al.</a></li><li>MobileNetV2 weights: ONNX Model Zoo</li></ul></div>
+  </div>
+  <p class="foot-note"><span>NeuroScan is an educational and research prototype. It is not a medical diagnostic device and must not replace professional medical evaluation.</span><span id="appVer"></span></p>
+</div></footer>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="js/config.js"></script>
+<script src="js/precache.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/scanguard.js"></script>
+<script src="js/trust.js"></script>
+<script src="js/pdf-lite.js"></script>
+<script src="js/assistant.js"></script>
+<script src="js/app.js"></script>
+<script src="js/home.js"></script>
+</body>
+</html>

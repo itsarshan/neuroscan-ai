@@ -1,0 +1,44 @@
+{
+ "v1_on_new_medical_images": {
+  "X-ray": {
+   "n": 420,
+   "rejected_below_0_30": 418,
+   "warned_0_30_to_0_70": 2,
+   "wrongly_accepted": 0
+  },
+  "CT": {
+   "n": 63,
+   "rejected_below_0_30": 16,
+   "warned_0_30_to_0_70": 18,
+   "wrongly_accepted": 29
+  }
+ },
+ "v2_held_out": {
+  "brain_mri_test": {
+   "n": 455,
+   "accepted_0_70_or_more": 455,
+   "warned": 0,
+   "wrongly_rejected": 0
+  },
+  "photos_and_synthetic": {
+   "n": 720,
+   "rejected": 720,
+   "warned": 0,
+   "wrongly_accepted": 0
+  },
+  "patients_held_out": 102,
+  "patients_trained": 192,
+  "X-ray": {
+   "n": 154,
+   "rejected": 154,
+   "warned": 0,
+   "wrongly_accepted": 0
+  },
+  "CT": {
+   "n": 21,
+   "rejected": 21,
+   "warned": 0,
+   "wrongly_accepted": 0
+  }
+ }
+}

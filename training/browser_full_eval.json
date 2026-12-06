@@ -1,0 +1,32 @@
+{
+ "images": 455,
+ "reached_the_model": 455,
+ "four_class_correct": 409,
+ "detection_correct": 448,
+ "sensitivity": [
+  398,
+  402
+ ],
+ "specificity": [
+  50,
+  53
+ ],
+ "states": {
+  "available": 401,
+  "uncertain": 54
+ },
+ "confident": 401,
+ "confident_and_correct": 381,
+ "wrong_total": 46,
+ "wrong_flagged_uncertain": 26,
+ "scanguard_fail": {},
+ "scanguard_warn": {
+  "blur": 4
+ },
+ "inference_ms": {
+  "median": 578,
+  "p90": 674,
+  "min": 528,
+  "max": 1005
+ }
+}

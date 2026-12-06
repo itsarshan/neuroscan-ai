@@ -1,0 +1,21 @@
+// Unit tests for the NeuroTrust decision logic. Run:  node training/test_logic.js
+global.self = global; require('../js/config.js'); require('../js/trust.js');
+const { decide, stabilityVerdict } = NS.trust; let pass = 0, fail = 0;
+const t = (name, cond) => { cond ? pass++ : (fail++, console.log('FAIL', name)); };
+const ok = { overall: 'pass', checks: [] };
+let r = decide([0.97, 0.02, 0.005, 0.005], ok);             t('confident glioma', r.state === 'available' && r.stage1.status === 'positive' && r.stage2.status === 'typed' && r.stage2.cls === 0);
+r = decide([0.01, 0.01, 0.97, 0.01], ok);                   t('confident no tumor', r.state === 'available' && r.stage1.status === 'negative' && r.stage2.status === 'na');
+r = decide([0.48, 0.47, 0.02, 0.03], ok);                   t('tumor but type ambiguous', r.state === 'uncertain' && r.stage1.status === 'positive' && r.stage2.status === 'ambiguous' && /Exact classification is uncertain/.test(r.detail));
+r = decide([0.30, 0.10, 0.50, 0.10], ok);                   t('stage 1 uncertain', r.state === 'uncertain' && r.stage1.status === 'uncertain' && r.stage2.status === 'na');
+r = decide([0.75, 0.60 - 0.36, 0.005, 0.005], ok);          t('margin ok', r.stage2.status === 'typed');
+r = decide([0.62, 0.30, 0.04, 0.04], ok);                   t('top below threshold', r.state === 'uncertain' && r.reasons.some(x => /below/.test(x)));
+r = decide([0.97, 0.02, 0.005, 0.005], { overall: 'fail', checks: [{ status: 'fail', label: 'Brain MRI check', detail: 'x' }] }); t('guard fail -> unable', r.state === 'unable' && r.stage1.status === 'na');
+r = decide([0.97, 0.02, 0.005, 0.005], { overall: 'warn', checks: [{ status: 'warn', label: 'Sharpness', detail: 'soft' }] }); t('quality warn -> uncertain', r.state === 'uncertain');
+let s = stabilityVerdict([{ probs: [0.9, 0.05, 0.03, 0.02] }, { probs: [0.85, 0.1, 0.03, 0.02] }, { probs: [0.88, 0.07, 0.03, 0.02] }]); t('stable', s.consistent && s.agree);
+s = stabilityVerdict([{ probs: [0.6, 0.35, 0.03, 0.02] }, { probs: [0.4, 0.55, 0.03, 0.02] }, { probs: [0.6, 0.35, 0.03, 0.02] }]); t('class flips', !s.consistent && !s.agree);
+r = decide([0.97, 0.02, 0.005, 0.005], ok, null, s);        t('unstable -> uncertain', r.state === 'uncertain');
+const cal = NS.trust.calibrate([0.999, 0.0005, 0.0003, 0.0002]); t('calibration lowers an overconfident score and keeps the order', cal[0] < 0.999 && cal[0] > cal[1] && Math.abs(cal.reduce((a, b) => a + b, 0) - 1) < 1e-9);
+t('calibration with T = 1 changes nothing', NS.trust.calibrate([0.6, 0.3, 0.05, 0.05], 1)[0] === 0.6);
+r = decide([0.97, 0.02, 0.005, 0.005], ok); t('reason codes empty when confident', r.codes.length === 0);
+r = decide([0.62, 0.30, 0.04, 0.04], ok); t('reason codes carry the numbers', r.codes[0].k === 'top' && r.codes[0].score === '62.0%');
+console.log(`logic tests: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

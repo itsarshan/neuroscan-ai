@@ -1,0 +1,12 @@
+{
+ "mri_test": 455,
+ "neg_test": 720,
+ "mri_accept_at_0_5": 1.0,
+ "neg_reject_at_0_5": 1.0,
+ "mri_accept_at_0_9": 1.0,
+ "neg_reject_at_0_9": 1.0,
+ "mri_min": 0.9473970532417297,
+ "neg_max": 0.2587551474571228,
+ "train_pos": 12860,
+ "train_neg": 1680
+}

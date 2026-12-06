@@ -1,0 +1,20 @@
+{
+ "images": 455,
+ "four_class_correct": 409,
+ "detection_correct": 448,
+ "sensitivity": [
+  398,
+  402
+ ],
+ "specificity": [
+  50,
+  53
+ ],
+ "confident_readings": 404,
+ "confident_and_correct": 383,
+ "errors_total": 46,
+ "errors_flagged_uncertain": 25,
+ "stage1_decided": 450,
+ "stage1_correct": 445,
+ "scanguard_accepts_mri": 455
+}
