@@ -26,6 +26,7 @@
       <a href="#research" data-nav="research">research</a>
       <a href="#about" data-nav="about">about</a>
       <a class="btn" href="#analyze" data-nav="studio">analyze<span> a scan</span></a>
+      <button class="nora-btn" type="button" data-nora-open aria-haspopup="dialog" aria-controls="nora"><span>talk to </span><em>nora</em><i aria-hidden="true"></i></button>
     </nav>
   </div>
 </header>
@@ -337,19 +338,10 @@
         </div>
       </details>
 
-      <details class="acc">
-        <summary><span data-i18n="a.ask">educational assistant</span></summary>
-        <div class="acc-body">
-          <p class="body-l" data-i18n="ask.intro">Answers come from a built-in knowledge base and work offline. It explains; it does not diagnose or advise treatment.</p>
-          <div class="qgrid" id="qgrid"></div>
-          <div class="log" id="askLog" aria-live="polite"><div class="msg a"><p data-i18n="ask.hello">Choose a question above or type your own.</p></div></div>
-          <form class="askform" id="askForm">
-            <input type="text" id="askIn" maxlength="300" autocomplete="off" aria-label="Your question" placeholder="Type a question" data-i18n-ph="ask.ph">
-            <button class="tlink" id="micBtn" type="button" hidden title="Voice input needs an internet connection" data-i18n="btn.mic">speak (online)</button>
-            <button class="pill" type="submit" data-i18n="btn.ask">ask</button>
-          </form>
-        </div>
-      </details>
+      <div class="nora-row">
+        <p class="body-l" data-i18n="nora.row">Have a question about this result? Nora explains it in plain words.</p>
+        <button class="pill ghost" type="button" data-nora-open data-nora-topic="meaning" data-i18n="nora.ask">ask nora</button>
+      </div>
     </div>
   </div>
 
@@ -537,7 +529,7 @@
       <p class="note">stays on this device</p>
       <ul class="facts big"><li><span>the MRI image</span><b>browser memory only</b></li><li><span>results, heatmap, report</span><b>made and kept locally</b></li><li><span>session history</span><b>erased on clear or close</b></li><li><span>app and model</span><b>cached for offline use</b></li></ul>
       <p class="note" style="margin-top:28px">leaves the device, only if you use it</p>
-      <ul class="facts"><li><span>voice input</span><b>your speech, to the browser's speech service</b></li><li><span>online AI answers</span><b>your typed question and the reading label</b></li><li><span>fonts</span><b>one request to Google Fonts on first visit</b></li></ul>
+      <ul class="facts"><li><span>voice input</span><b>your speech, to the browser's speech service</b></li><li><span>nora, online answers</span><b>the messages you type or speak in the chat, to Groq. Never the scan or its result. Can be switched off</b></li><li><span>fonts</span><b>one request to Google Fonts on first visit</b></li></ul>
       <p class="note">Checked in testing: across a full session no request carried image data.</p></div>
   </div></article>
 
@@ -572,6 +564,35 @@
   <div class="wrap"><p class="note st-disclaimer">NeuroScan is an educational and research prototype. It is not a medical diagnostic device and must not replace professional medical evaluation.</p></div>
 </section>
 </main>
+
+<!-- ============================== NORA, the assistant (available on every screen) ============================== -->
+<button class="nora-fab" type="button" data-nora-open aria-haspopup="dialog" aria-controls="nora"><span>talk to </span><em>nora</em><i aria-hidden="true"></i></button>
+<div class="nora-shade" id="noraShade" hidden></div>
+<aside class="nora" id="nora" role="dialog" aria-modal="true" aria-labelledby="noraTitle" hidden>
+  <header class="nora-head">
+    <div>
+      <h2 id="noraTitle"><em>nora</em><i aria-hidden="true"></i></h2>
+      <p class="note" data-i18n="nora.sub">educational assistant · not a doctor</p>
+    </div>
+    <button class="nora-x" id="noraClose" type="button" aria-label="Close the assistant">&times;</button>
+  </header>
+  <div class="nora-bar">
+    <div class="seg lang" role="group" aria-label="Assistant language"><button type="button" data-lang="en" aria-pressed="true" lang="en">EN</button><button type="button" data-lang="hi" aria-pressed="false" lang="hi">हिंदी</button><button type="button" data-lang="hg" aria-pressed="false">Hinglish</button></div>
+    <label class="nora-switch"><input type="checkbox" id="noraOnline" checked><span data-i18n="nora.online">online answers</span></label>
+  </div>
+  <p class="note nora-status" id="noraStatus" aria-live="polite"></p>
+  <div class="log" id="askLog" aria-live="polite"><div class="msg a"><p data-i18n="ask.hello">Hi, I am Nora. Ask me about brain tumors, MRI or how NeuroScan works.</p></div></div>
+  <details class="nora-quick" id="noraQuick" open>
+    <summary data-i18n="nora.quick">quick questions · answered on this device</summary>
+    <div class="qgrid" id="qgrid"></div>
+  </details>
+  <form class="askform" id="askForm">
+    <input type="text" id="askIn" maxlength="600" autocomplete="off" aria-label="Your question" placeholder="Type a question" data-i18n-ph="ask.ph">
+    <button class="tlink" id="micBtn" type="button" hidden aria-pressed="false" title="Voice input needs an internet connection" data-i18n="btn.mic">speak</button>
+    <button class="pill" type="submit" data-i18n="btn.ask">ask</button>
+  </form>
+  <p class="note nora-privacy"><span data-i18n="nora.notice">With online answers on, the messages you type or speak are sent to Groq to write a reply. Your scan and its result never leave this device.</span> <button class="tlink" id="noraNew" type="button" data-i18n="nora.new">new chat</button></p>
+</aside>
 
 <footer class="foot"><div class="wrap">
   <div class="foot-grid">

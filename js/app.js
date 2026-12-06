@@ -289,65 +289,142 @@
     if (busy) return toast(T('t.wait'));
     releaseCur(); history.concat(cmpRows).forEach(h => { if (h.url && !h.isSample && !h.sample) URL.revokeObjectURL(h.url); });
     history = []; cmpRows = []; cur = null; renderHistory(); renderChecks([]); clearResults(); showViewer(false);
-    $('cmpOut').innerHTML = ''; $('askLog').innerHTML = INTRO; I.apply($('askLog')); $('fileIn').value = '';
+    $('cmpOut').innerHTML = ''; noraReset(); $('fileIn').value = '';
     ['imgA', 'imgB', 'prevImg'].forEach(id => $(id).removeAttribute('src')); clearHeat($('heat'));      // nothing of the scan is left in the page
     toast(T('t.cleared'));
   });
 
-  /* ------------------------------------------------------------------ assistant */
-  const INTRO = $('askLog').innerHTML; let apiDown = false;
+  /* ------------------------------------------------------------------ nora, the assistant
+     One chat panel for every screen. Three kinds of answer, and each is labelled in the chat:
+       1. quick questions, and questions about the visitor's own result: answered here from the built-in notes
+          (js/assistant.js). The online model never sees a scan or a result, so it could not answer those.
+       2. any other typed or spoken question, when the site is online: sent as text to /api/ask (Groq).
+       3. offline, switched off, or the service fails: back to the built-in notes.
+     Only messages from kind 2 are kept in `convo`, so a result explained on the device is never sent later as chat history. */
+  const INTRO = $('askLog').innerHTML, SCAN_TOPICS = ['meaning', 'uncertain', 'donts'];
+  const nora = { open: false, online: true, api: 'unknown', model: '', convo: [], downAt: 0, lastFocus: null, checking: null };
+  try { if (localStorage.getItem('ns-nora-online') === '0') nora.online = false; } catch (e) { /* stays on for this visit */ }
+  $('noraOnline').checked = nora.online;
   const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
-  function speak(text, l) {
+  function speak(text, l, restart) {
     if (!synth) return toast(T('t.novoice'));
     try {
-      if (synth.speaking) { synth.cancel(); return; }
+      if (synth.speaking) { synth.cancel(); if (!restart) return; }
       const want = l === 'hi' ? 'hi' : 'en', u = new SpeechSynthesisUtterance(text), vs = synth.getVoices();
       const v = vs.find(x => x.lang && x.lang.toLowerCase().startsWith(want + '-in')) || vs.find(x => x.lang && x.lang.toLowerCase().startsWith(want));
       if (v) u.voice = v; u.lang = v ? v.lang : (want === 'hi' ? 'hi-IN' : 'en-IN'); u.rate = 0.95; synth.speak(u);
-    } catch (e) { toast('Voice could not start here.'); }
+    } catch (e) { toast(T('t.novoice')); }
   }
-  function addMsg(cls, html, speakText) {
+  function noraStatus() {
+    const k = !nora.online ? 'off' : !navigator.onLine ? 'offline' : nora.api === 'ready' ? 'online' : nora.api === 'nokey' ? 'nokey' : nora.api === 'down' ? 'down' : 'checking';
+    $('noraStatus').textContent = T('nora.s.' + k, { model: nora.model }); $('noraStatus').dataset.state = k;
+  }
+  /* asks the server whether online answers are set up. No visitor data is sent. */
+  function noraCheck() {
+    if (!nora.online || !navigator.onLine) { noraStatus(); return Promise.resolve(); }
+    if (nora.checking) return nora.checking;
+    nora.api = 'unknown'; noraStatus();
+    nora.checking = fetch('api/ask', { cache: 'no-store' }).then(r => r.status === 404 ? { configured: false } : r.ok ? r.json() : null).then(j => {
+      if (j && typeof j.configured === 'boolean') { nora.api = j.configured ? 'ready' : 'nokey'; nora.model = j.model || ''; } else { nora.api = 'down'; nora.downAt = Date.now(); }
+    }).catch(() => { nora.api = 'down'; nora.downAt = Date.now(); }).then(() => { nora.checking = null; noraStatus(); });
+    return nora.checking;
+  }
+  async function noraCanGoOnline() {
+    if (!nora.online || !navigator.onLine) return false;
+    if (nora.api === 'unknown' || (nora.api === 'down' && Date.now() - nora.downAt > 60000)) await noraCheck();   // after a failure, try again a minute later
+    return nora.api === 'ready';
+  }
+  function addMsg(cls, html, speakText, source) {
     const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html;
-    if (speakText) { const w = document.createElement('div'); w.className = 'who'; const b = document.createElement('button'); b.type = 'button'; b.textContent = T('ask.listen'); const l = lang; b.addEventListener('click', () => speak(speakText, l)); w.appendChild(b); d.insertBefore(w, d.firstChild); }
+    if (speakText || source) { const w = document.createElement('div'); w.className = 'who';
+      if (source) { const sp = document.createElement('span'); sp.textContent = source; w.appendChild(sp); }
+      if (speakText) { const b = document.createElement('button'); b.type = 'button'; b.textContent = T('ask.listen'); const l = lang; b.addEventListener('click', () => speak(speakText, l)); w.appendChild(b); }
+      d.appendChild(w); }
+    if (cls === 'u' && window.innerHeight < 760) $('noraQuick').open = false;      // small screens: fold the quick questions away so the answer has room
     $('askLog').appendChild(d); $('askLog').scrollTop = $('askLog').scrollHeight; return d;
+  }
+  /* turns the model's plain text (with optional "- " bullets and **bold**) into safe markup: everything is escaped first */
+  function rich(text) {
+    const inline = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '$1'); let html = '', list = [];
+    const flush = () => { if (list.length) { html += '<ul>' + list.map(x => `<li>${x}</li>`).join('') + '</ul>'; list = []; } };
+    String(text).split('\n').forEach(raw => { const l = raw.trim(); if (!l) return flush(); const m = l.match(/^(?:[-*•]|\d+[.)])\s+(.*)$/);
+      if (m) list.push(inline(m[1])); else { flush(); html += `<p>${inline(l.replace(/^#+\s*/, ''))}</p>`; } });
+    flush(); return html;
   }
   function answerTopic(topic) {
     const a = NS.assistant.answer(topic, lang, cur && cur.decision ? cur.decision : null);
-    addMsg('a', (a.text ? `<p>${esc(a.text)}</p>` : '') + (a.list ? '<ul>' + a.list.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '') + `<p class="fine">${esc(a.note)}</p>`, a.speak);
+    addMsg('a', (a.text ? `<p>${esc(a.text)}</p>` : '') + (a.list ? '<ul>' + a.list.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '') + `<p class="fine">${esc(a.note)}</p>`, a.speak, T('nora.src.local'));
+    return a.speak;
   }
-  async function askFree(q) {
-    addMsg('u', `<p>${esc(q)}</p>`); const topic = NS.assistant.match(q);
-    if (topic) return answerTopic(topic);
-    if (navigator.onLine && !apiDown) {         // optional online AI answer: sends the typed text and the reading label only, never the image
-      const wait = addMsg('a', '<p class="fine">Asking the online assistant…</p>');
+  async function askFree(q, spoken) {
+    q = String(q).trim().slice(0, 600); if (!q) return; addMsg('u', `<p>${esc(q)}</p>`);
+    const topic = NS.assistant.match(q), aloud = t => { if (spoken && t) speak(t, lang, true); };
+    if (topic && SCAN_TOPICS.includes(topic) && cur && cur.decision) return aloud(answerTopic(topic));     // about this visitor's result: stays on the device
+    if (await noraCanGoOnline()) {
+      const wait = addMsg('a', `<p class="fine">${esc(T('nora.thinking'))}</p>`), asked = lang;
       try {
-        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000), d = cur && cur.decision && cur.decision.state !== 'unable' ? cur.decision : null;
-        const r = await fetch('api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, body: JSON.stringify({ question: q, lang, reading: d ? { label: d.headline, confidence: +(d.topScore * 100).toFixed(1), tumorProbability: +d.tumorScore.toFixed(3) } : null }) });
-        clearTimeout(t); if (!r.ok) throw 0; const j = await r.json(); if (!j.answer) throw 0; wait.remove();
-        return addMsg('a', '<p>' + esc(j.answer).replace(/\n+/g, '</p><p>') + `</p><p class="fine">Online AI answer. ${esc(NS.assistant.note(lang))}</p>`, j.answer);
-      } catch (e) { apiDown = true; wait.remove(); }
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000), messages = nora.convo.concat({ role: 'user', content: q }).slice(-11);
+        const r = await fetch('api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, body: JSON.stringify({ lang: asked, messages }) });   // text only: no image, no result
+        clearTimeout(t); const j = await r.json().catch(() => null); if (!r.ok || !j || !j.answer) throw (j && j.error) || r.status;
+        wait.remove(); nora.convo.push({ role: 'user', content: q }, { role: 'assistant', content: j.answer }); nora.convo = nora.convo.slice(-10); nora.model = j.model || nora.model; noraStatus();
+        const plain = j.answer.replace(/[*#`]/g, '');
+        addMsg('a', rich(j.answer) + `<p class="fine">${esc(NS.assistant.note(asked))}</p>`, plain, T('nora.src.online', { model: nora.model })); return aloud(plain);
+      } catch (e) { wait.remove(); nora.api = e === 'no_key' ? 'nokey' : 'down'; nora.downAt = Date.now(); noraStatus(); }
     }
-    const f = NS.assistant.fallback(lang); addMsg('a', `<p>${esc(f)}</p>`, f);
+    if (topic) return aloud(answerTopic(topic));
+    const f = NS.assistant.fallback(lang); addMsg('a', `<p>${esc(f)}</p>`, f, T('nora.src.local')); aloud(f);
   }
   function renderQuestions() {
     $('qgrid').innerHTML = ''; NS.assistant.TOPICS.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = NS.assistant.LABEL[lang][t];
       b.addEventListener('click', () => { addMsg('u', `<p>${esc(b.textContent)}</p>`); answerTopic(t); }); $('qgrid').appendChild(b); });
   }
-  /* one language switch for the whole studio: static labels, the current checks and result, and the assistant */
+  function noraReset() { $('askLog').innerHTML = INTRO; I.apply($('askLog')); nora.convo = []; if (synth) synth.cancel(); }
+  const noraRest = () => [document.querySelector('header.top'), $('main'), document.querySelector('footer'), document.querySelector('.nora-fab')].filter(Boolean);
+  function noraOpen(topic) {
+    if (!nora.open) {
+      nora.open = true; nora.lastFocus = document.activeElement; $('nora').hidden = false; $('noraShade').hidden = false; document.documentElement.classList.add('nora-on');
+      noraRest().forEach(el => { el.inert = true; });                       // keyboard and screen readers stay inside the panel while it is open
+      if (nora.api === 'unknown' || nora.api === 'down') noraCheck(); else noraStatus();
+      if (window.innerHeight < 560) $('noraQuick').open = false;
+      $('askIn').focus({ preventScroll: true });
+    }
+    if (topic && cur && cur.decision) { addMsg('u', `<p>${esc(NS.assistant.LABEL[lang][topic])}</p>`); answerTopic(topic); }
+  }
+  function noraClose() {
+    if (!nora.open) return; nora.open = false; $('nora').hidden = true; $('noraShade').hidden = true; document.documentElement.classList.remove('nora-on');
+    noraRest().forEach(el => { el.inert = false; }); if (synth) synth.cancel();
+    if (nora.lastFocus && nora.lastFocus.focus) nora.lastFocus.focus({ preventScroll: true });
+  }
+  $$('[data-nora-open]').forEach(b => b.addEventListener('click', () => noraOpen(b.dataset.noraTopic)));
+  $('noraClose').addEventListener('click', noraClose); $('noraShade').addEventListener('click', noraClose); $('noraNew').addEventListener('click', () => { noraReset(); $('askIn').focus(); });
+  $('nora').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); return noraClose(); }
+    if (e.key !== 'Tab') return;                                           // browsers without `inert`: keep Tab inside the panel
+    const f = Array.from($('nora').querySelectorAll('button, input, summary, a[href]')).filter(x => !x.hidden && !x.disabled && x.offsetParent !== null); if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  });
+  $('noraOnline').addEventListener('change', e => { nora.online = e.target.checked; try { localStorage.setItem('ns-nora-online', nora.online ? '1' : '0'); } catch (err) { /* this visit only */ } if (nora.online) noraCheck(); else noraStatus(); });
+  window.addEventListener('online', () => { if (nora.open) noraCheck(); }); window.addEventListener('offline', noraStatus);
+  /* one language switch for the studio and the assistant: static labels, the current checks and result, and the chat */
   function setLang(l, save) {
-    lang = I.lang = l; $$('[data-lang]').forEach(x => x.setAttribute('aria-pressed', x.dataset.lang === l)); $('view-studio').lang = l === 'hi' ? 'hi' : 'en';
-    I.apply($('view-studio')); $('ruleTxt').textContent = T('rule.text', { top: pct(CFG.trust.topMin, 0) });
+    lang = I.lang = l; $$('[data-lang]').forEach(x => x.setAttribute('aria-pressed', x.dataset.lang === l)); $('view-studio').lang = $('nora').lang = l === 'hi' ? 'hi' : 'en';
+    I.apply($('view-studio')); I.apply($('nora')); noraStatus(); $('ruleTxt').textContent = T('rule.text', { top: pct(CFG.trust.topMin, 0) });
     renderQuestions(); renderChecks(lastChecks); refreshAnalyze(); if (lastAn) an.apply(null, lastAn);
     if (cur && cur.decision) renderDecision(); else clearResults();
     if (save) try { localStorage.setItem('ns-lang', l); } catch (e) { /* preference lasts for this visit only */ }
   }
   $$('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang, true)));
   $('askForm').addEventListener('submit', e => { e.preventDefault(); const q = $('askIn').value.trim(); if (!q) return; $('askIn').value = ''; askFree(q); });
+  /* voice input: the browser's own speech recogniser turns speech into text; a spoken question gets a spoken answer */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (SR) { const mic = $('micBtn'); mic.hidden = false; mic.addEventListener('click', () => {
-    if (!navigator.onLine) return toast(T('t.miconline'));
-    try { const r = new SR(); r.lang = lang === 'en' ? 'en-IN' : 'hi-IN'; r.onresult = ev => { const t = ev.results[0][0].transcript; if (t) askFree(t); }; r.onerror = () => toast('Voice input is not available here.'); r.start(); toast('Listening…', 4000); }
-    catch (e) { toast('Voice input is not available here.'); } }); }
+  if (SR) { const mic = $('micBtn'); let rec = null; mic.hidden = false;
+    const end = () => { rec = null; mic.setAttribute('aria-pressed', 'false'); mic.textContent = T('btn.mic'); };
+    mic.addEventListener('click', () => {
+      if (rec) { try { rec.stop(); } catch (e) { /* already stopped */ } return end(); }
+      if (!navigator.onLine) return toast(T('t.miconline'));
+      try { rec = new SR(); rec.lang = lang === 'en' ? 'en-IN' : 'hi-IN'; rec.onresult = ev => { const t = ev.results[0][0].transcript; end(); if (t) askFree(t, true); }; rec.onerror = () => { end(); toast(T('t.micfail')); }; rec.onend = end;
+        mic.setAttribute('aria-pressed', 'true'); mic.textContent = T('nora.listening'); rec.start(); }
+      catch (e) { end(); toast(T('t.micfail')); } }); }
   $('speakBtn').addEventListener('click', () => {
     if (!cur || !cur.decision) return; const d = cur.decision, L = loc(d);
     speak(d.state === 'unable' ? T('sp.unable') + ' ' + L.reasons.join('. ') : (d.state === 'uncertain' ? T('st.uncertain') + '. ' : '') + L.detail + ' ' + T('sp.score', { n: Math.round(d.tumorScore * 100) }), lang);
@@ -497,5 +574,5 @@
   setLang(saved); route();
   /* the 5.7 MB model starts loading only after the first screen has been painted */
   (window.requestIdleCallback || (f => setTimeout(f, 200)))(startWorker, { timeout: 1500 });
-  window.NS_debug = { get cur() { return cur; }, makeReport, infer };          // used by the automated tests only
+  window.NS_debug = { nora, get cur() { return cur; }, makeReport, infer };          // used by the automated tests only
 })();

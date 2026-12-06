@@ -1,7 +1,7 @@
 /* Shared by the page and the service worker: the cache version and the files needed to work offline.
    Change CACHE_VERSION whenever any of these files change, so browsers fetch the new copies. */
 (function (root) {
-  root.NS_CACHE_VERSION = 'neuroscan-v2.6.0';
+  root.NS_CACHE_VERSION = 'neuroscan-v2.7.0';
   root.NS_PRECACHE = [
     './', 'index.html', 'css/styles.css', 'manifest.webmanifest',
     'js/config.js', 'js/precache.js', 'js/i18n.js', 'js/engine.js', 'js/worker.js', 'js/scanguard.js', 'js/trust.js',

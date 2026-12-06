@@ -15,7 +15,7 @@ A11Y = """() => { const out = { imgNoAlt: [], btnNoName: [], inputNoLabel: [], h
   const parse = s => { const m = s.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const p = m[1].split(',').map(parseFloat); return { c: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 }; };
   const bgOf = e => { for (let n = e; n; n = n.parentElement) { const b = parse(getComputedStyle(n).backgroundColor); if (b && b.a > 0.9) return b.c; } return [246, 245, 240]; };
   const seen = new Set();
-  document.querySelectorAll('.view:not([hidden]) *, header *, footer *').forEach(e => { if (!vis(e) || e.closest('[aria-hidden="true"]') || e.closest('.exp-frame') || e.closest('.stage') || e.closest('svg')) return;
+  document.querySelectorAll(document.getElementById('nora').hidden ? '.view:not([hidden]) *, header *, footer *' : '#nora *').forEach(e => { if (!vis(e) || e.closest('[aria-hidden="true"]') || e.closest('.exp-frame') || e.closest('.stage') || e.closest('svg')) return;
     const own = Array.from(e.childNodes).some(n => n.nodeType === 3 && n.textContent.trim()); if (!own) return;
     const cs = getComputedStyle(e), fg = parse(cs.color); if (!fg || fg.a < 0.99 || +cs.opacity < 1 || e.disabled) return; const bg = bgOf(e), l1 = lum(fg.c), l2 = lum(bg), ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
     const size = parseFloat(cs.fontSize), large = size >= 24 || (size >= 18.66 && +cs.fontWeight >= 700), need = large ? 3 : 4.5;
@@ -72,8 +72,9 @@ async def main():
         async def a11y(name): acc[name]=await pg.evaluate(A11Y)
         await a11y('home'); await pg.goto(BASE+'#analyze'); await pg.wait_for_timeout(300); await a11y('analyze 1'); await pg.set_input_files('#fileIn','training/test-images/photo_a.jpg'); await pg.wait_for_timeout(600); await pg.click('#analyzeBtn'); await pg.wait_for_timeout(2500); await a11y('analyze 2 refused')
         await pg.click('#anotherBtn'); await pg.set_input_files('#fileIn','training/test-images/uncertain_mri.jpg'); await pg.wait_for_timeout(600); await pg.click('#analyzeBtn'); await pg.wait_for_selector('#stage3:not([hidden])', timeout=30000)
-        for i in range(6): await pg.locator('.acc summary').nth(i).click()
-        await pg.click('#stabBtn'); await pg.wait_for_selector('#stabOut .verdict', timeout=60000); await pg.locator('#qgrid button').nth(8).click(); await pg.wait_for_timeout(500); await a11y('analyze 3 uncertain, all sections open')
+        for i in range(5): await pg.locator('.acc summary').nth(i).click()
+        await pg.click('#stabBtn'); await pg.wait_for_selector('#stabOut .verdict', timeout=60000); await pg.wait_for_timeout(300); await a11y('analyze 3 uncertain, all sections open')
+        await pg.click('.nora-btn'); await pg.wait_for_timeout(600); await pg.locator('#qgrid button').nth(8).click(); await pg.fill('#askIn','what is an MRI?'); await pg.press('#askIn','Enter'); await pg.wait_for_timeout(1200); await a11y('nora panel open'); await pg.keyboard.press('Escape')
         await pg.goto(BASE+'#research'); await pg.wait_for_timeout(4500); await a11y('research'); await pg.goto(BASE+'#about'); await pg.wait_for_timeout(4500); await a11y('about')
         R['accessibility']={k:dict(images_without_alt=v['imgNoAlt'], buttons_without_name=v['btnNoName'], links_without_name=v['linksNoName'], inputs_without_label=v['inputNoLabel'], positive_tabindex=v['tabindexPositive'], low_contrast=v['contrast']) for k,v in acc.items()}; R['h1_per_screen']=acc['home']['headings']
         for k,v in R['accessibility'].items(): print('a11y', k, {a:(b if a!='low_contrast' else b[:8]) for a,b in v.items() if b}, flush=True)
@@ -90,5 +91,5 @@ async def main():
             vp[f'{w}x{h}']=bad or 'ok'
         R['viewports_sideways_scroll']=vp; print('viewports', vp, flush=True)
         await b.close()
-    json.dump(R, open('training/audit_results.json','w'), indent=1)
+    json.dump(R, open('training/audit_results_latest.json','w'), indent=1)
 asyncio.run(main())

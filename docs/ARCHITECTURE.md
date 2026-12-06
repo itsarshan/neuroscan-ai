@@ -55,7 +55,7 @@ All thresholds are in `js/config.js`.
 | MRI image, results, heatmap, report | Stay in the browser tab's memory. Never uploaded, never written to storage |
 | Theme preference | `localStorage` on the device |
 | App files and model | Cache API on the device |
-| Typed assistant question + reading label | Sent to `/api/ask` only if the question is not covered by the knowledge base, the device is online and a Groq key is configured |
+| Chat messages typed or spoken to Nora, and her earlier online replies | Sent to `/api/ask`, and from there to Groq, only when online answers are switched on, the device is online and a Groq key is configured. Questions about the visitor's own result and the quick questions are answered on the device and are not sent. No image and no result field is ever sent |
 | Spoken question | Handled by the browser's speech service when the Mic is used |
 | Font request | Google Fonts on first visit |
 

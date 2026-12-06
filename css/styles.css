@@ -425,3 +425,57 @@ input[type=range]{accent-color:var(--olive)}
 @media (max-width:340px){.wrap{padding:0 14px} .top nav{gap:9px;font-size:13px} .top nav .btn{padding:8px 11px} .brand{font-size:17px} .steps{gap:10px;font-size:12px} .seg.lang button{padding:6px 8px}}
 .skip:focus,.skip:focus-visible{left:8px;outline:2px solid var(--olive);outline-offset:2px}
 @media (max-width:340px){.facts,.facts li>*{min-width:0} .facts li{grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:10px} .facts b,.facts span{overflow-wrap:anywhere} .rs h2,.rs h3{overflow-wrap:anywhere}}
+
+/* ============================== nora, the assistant ============================== */
+.nora-btn,.nora-fab{display:inline-flex;align-items:center;gap:.3em;border:1px solid var(--text);border-radius:999px;background:var(--bg);color:var(--text);padding:6px 6px 6px 16px;font:500 15px/1 var(--body);cursor:pointer;white-space:nowrap;transition:background .25s var(--ease),color .25s var(--ease)}
+.nora-btn em,.nora-fab em,.nora-head h2 em{font-family:var(--serif);font-style:italic;font-weight:400;font-size:1.16em;letter-spacing:-.01em}
+.nora-btn i,.nora-fab i{width:26px;height:26px;margin-left:6px;border-radius:50%;border:1px solid currentColor;display:grid;place-items:center;font-style:normal;font-size:13px;line-height:1}
+.nora-btn i::before,.nora-fab i::before{content:"↗"}
+.nora-btn:hover,.nora-fab:hover{background:var(--text);color:var(--bg)}
+.nora-fab{display:none;position:fixed;right:14px;bottom:14px;z-index:35;padding:8px 8px 8px 18px;box-shadow:0 6px 22px rgba(24,24,24,.14)}
+@media (max-width:640px){.nora-btn{display:none} .nora-fab{display:inline-flex}}
+html.nora-on{overflow:hidden}
+.nora-shade{position:fixed;inset:0;z-index:70;background:rgba(24,24,24,.28)}
+.nora{position:fixed;top:0;right:0;bottom:0;z-index:71;width:min(440px,100%);box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto;gap:14px;padding:22px 24px 18px;background:var(--bg);border-left:1px solid var(--text);animation:noraIn .32s var(--ease)}
+.nora[hidden],.nora-shade[hidden]{display:none}
+@keyframes noraIn{from{transform:translateX(28px);opacity:0} to{transform:none;opacity:1}}
+.nora-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.nora-head h2{margin:0 0 4px;font:600 34px/1 var(--display);letter-spacing:-.03em;display:inline-flex;align-items:baseline;gap:.14em}
+.nora-head h2 i{width:.2em;height:.2em;border-radius:50%;background:var(--olive);box-shadow:0 0 0 .09em var(--bg),0 0 0 .13em var(--olive)}
+.nora-x{width:38px;height:38px;border-radius:50%;border:1px solid var(--text);background:none;color:var(--text);font-size:22px;line-height:1;cursor:pointer;flex:none}
+.nora-x:hover{background:var(--text);color:var(--bg)}
+.nora-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
+.nora-switch{display:inline-flex;align-items:center;gap:8px;font:400 13px/1 var(--mono);color:var(--text);cursor:pointer}
+.nora-switch input{appearance:none;-webkit-appearance:none;width:34px;height:20px;border-radius:999px;border:1px solid var(--text);background:none;position:relative;cursor:pointer;margin:0;transition:background .2s}
+.nora-switch input::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--text);transition:transform .2s,background .2s}
+.nora-switch input:checked{background:var(--text)}
+.nora-switch input:checked::after{transform:translateX(14px);background:var(--bg)}
+.nora-status{margin:0;padding:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.nora-status::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;border:1px solid var(--text);vertical-align:1px}
+.nora-status[data-state="online"]::before{background:var(--text)}
+.nora .log{max-height:none;min-height:0;align-content:start;padding-right:6px}
+.nora .msg{max-width:100%;font-size:15px}
+.nora .msg.u{justify-self:end;max-width:88%}
+.nora .msg p{margin:0 0 8px} .nora .msg p:last-of-type{margin-bottom:0}
+.nora .msg .who{margin:8px 0 0;font:400 12px/1.4 var(--mono);color:var(--muted);flex-wrap:wrap}
+.nora .msg .who button{color:var(--text);font:500 12px/1.4 var(--mono);text-decoration:underline;text-underline-offset:3px}
+.nora-quick summary{font:400 13px/1.4 var(--mono);color:var(--muted);cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.nora-quick summary::-webkit-details-marker{display:none}
+.nora-quick summary::after{content:"+";color:var(--text)} .nora-quick[open] summary::after{content:"–"}
+.nora-quick .qgrid{grid-template-columns:minmax(0,1fr);gap:0;max-height:132px;overflow-y:auto;margin-top:4px}
+.nora-quick .qgrid button{padding:8px 0;font-size:14px}
+.nora .askform{flex-wrap:nowrap;gap:14px}
+.nora .askform input{min-width:0}
+.nora .askform .pill{padding:13px 18px;font-size:15px}
+.nora .askform .tlink{font-size:14px;white-space:nowrap}
+.nora #micBtn[aria-pressed="true"]{color:var(--olive)}
+.nora-privacy{margin:0;font-size:11.5px;line-height:1.5}
+.nora-privacy .tlink{font:500 11.5px/1.4 var(--mono);margin-left:4px}
+.nora-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 28px;padding:28px 0;border-top:1px solid var(--text)}
+.nora-row p{margin:0;max-width:44ch}
+.nora-row .pill{padding:14px 22px}
+@media (max-width:480px){.nora{padding:16px 16px 14px;gap:10px;border-left:0} .nora-head h2{font-size:28px} .nora-quick .qgrid{max-height:96px}}
+@media (max-height:620px){.nora-quick .qgrid{max-height:72px} .nora-privacy{font-size:10.5px}}
+@media (max-height:480px){.nora{gap:8px;padding-top:12px;padding-bottom:10px} .nora-head h2{font-size:24px;margin:0} .nora-head .note{display:none} .nora-x{width:32px;height:32px} .nora-status{padding:5px 0} .nora .askform input{padding:8px 0} .nora .askform .pill{padding:10px 16px}}
+.nora .askform input:focus-visible{outline-offset:2px}
+.nora .msg{overflow-wrap:anywhere}

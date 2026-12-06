@@ -13,13 +13,19 @@ No install and no build step. You only need Python (or any static file server).
 
 Open http://localhost:8000. Opening `index.html` by double-click does not work, because browsers block the model and the worker on `file://`.
 
+That server shows the whole site, with Nora answering from the device. To try Nora's online answers on your computer as well, use the small Node server that also runs the serverless function (Node 18 or newer, nothing to install):
+
+    GROQ_API_KEY=your_key node training/dev_server.js
+
+Never write the key into a file in this folder.
+
 ## Deploy on Vercel
 
 1. Create an empty repository on GitHub, then in this folder:
 
        git init
        git add .
-       git commit -m "NeuroScan AI v2.6.0"
+       git commit -m "NeuroScan AI v2.7.0"
        git branch -M main
        git remote add origin https://github.com/<your-username>/<your-repository>.git
        git push -u origin main
@@ -37,9 +43,18 @@ Three files control the deployment:
 
 These files were checked locally only, not on a real Vercel deployment. After the first deploy, open the site, press F12 and confirm the Console shows no red "Content Security Policy" lines, then run one sample scan.
 
-Optional AI answers in the assistant: add a free Groq API key as `GROQ_API_KEY` under Settings > Environment Variables and redeploy. The key stays on the server. Without it the assistant uses its built-in knowledge base, which is the default and works offline.
+### Nora's online answers (Groq)
 
-When you change any file, raise the cache name in `js/precache.js` (now `neuroscan-v2.6.0`) so installed copies fetch the update.
+1. In Vercel open the project, then Settings > Environment Variables. Add `GROQ_API_KEY` with your Groq key for the Production environment.
+2. Redeploy (Deployments > the latest one > Redeploy). Environment variables only reach new deployments.
+3. Check it: open `https://<your-site>/api/ask` in the browser. It should show `{"configured":true,"model":"openai/gpt-oss-20b"}`. If it shows `"configured":false`, the key is missing or the site was not redeployed.
+4. Open the site, press "talk to nora" and type a question. The status line should read "online · answers by openai/gpt-oss-20b through Groq" and the answer should be labelled "online answer".
+
+The key is read only in `api/ask.js` with `process.env.GROQ_API_KEY`. It is never in the page, the repository or a response. To use another Groq model, add a second variable `GROQ_MODEL`.
+
+Without a key, offline, or when Groq does not answer, Nora uses her built-in knowledge base and says so in the status line.
+
+When you change any file, raise the cache name in `js/precache.js` (now `neuroscan-v2.7.0`) so installed copies fetch the update.
 
 ## Folder structure
 
@@ -53,15 +68,15 @@ When you change any file, raise the cache name in `js/precache.js` (now `neurosc
 | `js/worker.js` | Web Worker: loads the model once, runs inference off the main thread |
 | `js/scanguard.js` | Input validation: file, integrity, resolution, blank, blur, brain MRI check |
 | `js/trust.js` | Dual-stage reading and NeuroTrust uncertainty logic |
-| `js/assistant.js` | Educational knowledge base in English, Hindi and Hinglish |
+| `js/assistant.js` | Nora's built-in knowledge base in English, Hindi and Hinglish (works offline) |
 | `js/i18n.js` | Studio interface text in English, Hindi and Hinglish |
 | `js/pdf-lite.js` | 90-line PDF writer for the research report |
 | `js/app.js` | Page logic, in the order a scan moves through the app |
 | `js/precache.js`, `sw.js`, `manifest.webmanifest` | Offline mode (PWA) |
 | `model/` | `model.json` (layer list) and `model.bin` (2.87 M weights as 16-bit floats, 5.7 MB) |
 | `samples/` | Four public test-set scans used for demonstrations |
-| `api/ask.js` | Optional serverless function for online AI answers |
-| `training/` | Python training scripts, metrics files, unit tests, browser tests, test images |
+| `api/ask.js` | Vercel serverless function: Nora's online answers through Groq (`openai/gpt-oss-20b`). Holds the only use of the API key |
+| `training/` | Python training scripts, metrics files, unit tests, browser tests, test images, and `dev_server.js` for local development |
 | `docs/` | `DESIGN.md`, `ARCHITECTURE.md`, `TESTING.md`, `MANUAL_TESTS.md`, `AUDIT.md` |
 | `vercel.json`, `.vercelignore`, `.gitignore` | Deployment settings |
 
@@ -97,7 +112,7 @@ Not measured: phones, Firefox, Safari, a real Vercel deployment.
 
 ## Feature status
 
-### Implemented and tested (85 automated browser checks pass, see docs/TESTING.md)
+### Implemented and tested (104 automated browser checks and 25 server-function checks pass, see docs/TESTING.md)
 
 | Feature | Notes |
 |---|---|
@@ -105,7 +120,7 @@ Not measured: phones, Firefox, Safari, a real Vercel deployment.
 | Research page | Seven numbered sections with figures built from the verified numbers: dataset unit chart, split and candidate bars, architecture diagram, confusion matrix, per-class recall and precision, NeuroTrust outcome strip, and a live 7 x 7 Grad-CAM figure computed by the real model |
 | About page | Purpose, privacy (what stays and what leaves), technology, team and credits |
 | Analyze: three stages | 01 upload (drop zone and samples only), 02 analyze (preview, ScanGuard result, Analyze scan button, real progress), 03 understand (viewer about 60%, results about 40%). Refused inputs stop at stage 2 with "no reading given" |
-| Analyze: expandable sections | Explain this prediction, stability test, compare several scans, technical details, session history, educational assistant |
+| Analyze: expandable sections | Explain this prediction, stability test, compare several scans, technical details, session history, and an "ask nora" button |
 | Real model inference in a Web Worker | No simulated results anywhere; about 0.6 s per image on the test machine |
 | ScanGuard | 8 checks: format (by file signature), integrity, size, decode, resolution, blank, blur, brain MRI check (SG-2, also rejects chest X-ray and CT) |
 | Dual-Stage Intelligence | Stage 1 combined tumor score, stage 2 type only when confident |
@@ -114,7 +129,7 @@ Not measured: phones, Firefox, Safari, a real Vercel deployment.
 | Prediction stability test | Original, brightness +8%, rotation 5 degrees |
 | Offline mode | Tested with the network disabled: page loads, model loads, inference runs |
 | PDF research report | Generated on the device with `pdf-lite.js`, for analyzed scans. Refused inputs no longer offer a report (v2.3) |
-| Educational assistant | 9 topics in English, Hindi and Hinglish, local knowledge base |
+| Nora, the assistant | "talk to nora" in the navigation (a floating button on phones) opens a chat panel on every screen. Quick questions and questions about the visitor's own result are answered on the device. Other typed or spoken questions go to Groq when online, with the conversation so far as context. English, Hindi and Hinglish. Microphone input, a Listen button under every answer, and spoken answers to spoken questions. A switch turns online answers off |
 | Multi-scan comparison | Up to 5 images, read one after another |
 | Session history and Clear session | Memory only, nothing persisted |
 
@@ -130,9 +145,17 @@ Not measured: phones, Firefox, Safari, a real Vercel deployment.
 | Browser coverage | 85 automated checks in Chromium 158; ten screen sizes from 320 x 640 to 1920 x 1080 checked for sideways scroll | Firefox and Safari could not be installed in the build environment, so neither was run. Fallbacks were added for older browsers (colour mixing, aspect ratio) but are unverified. Needs the manual check |
 | Offline mode | Verified with the network disabled: reload, model load, analysis, stability test and PDF report | Verified on desktop Chromium only, not on a phone or as an installed app |
 | Install app button | Code present | The browser never offered installation in the test environment |
-| Online AI answers (Groq) | The request was inspected: it carries only the typed question, language and reading label (128 bytes in the test) | The answer path is untested: no API key was available |
+| Nora's online answers (Groq) | The page and the serverless function were tested end to end with a stand-in for Groq: the request holds only the language and the chat text; the function forwards only that, with the key from the environment, to `openai/gpt-oss-20b` | No real call to Groq was made: the build environment has no key and cannot reach Groq. The real answers, their quality, their Hindi and Hinglish, and how well the model keeps to the safety rules are unverified. Needs manual test 6 on the live site |
 | Fonts | Cached after the first visit | Loaded from Google Fonts, not self-hosted; never seen rendered in the build environment |
 | Demonstration samples | Four public test-set scans | They were chosen because the model reads them confidently and they pass every ScanGuard check, so they are not typical of the test set |
+
+### Added in v2.7: Nora
+
+- A global "talk to nora" button and chat panel replace the assistant section that was inside Analyze.
+- `api/ask.js` was rewritten for `openai/gpt-oss-20b`: multi-turn chat, a language instruction per request, limits on length and rate, and a refusal of calls from other websites.
+- The page no longer sends anything about a scan to the server. Before v2.7 the optional request included the reading label and scores; that field is gone, and the function ignores any field other than `lang` and `messages`.
+- What does go to Groq when online answers are on: the messages typed or spoken in the chat, and Nora's earlier online replies as context. A visitor who types their own result into the chat is sending it; the panel says so.
+- Session deletion also clears the chat. The only things kept in the browser are two preferences: the language and the online-answers switch.
 
 ### Fixed in the v2.6 audit
 
@@ -142,7 +165,7 @@ Full list in `docs/AUDIT.md`. In short: sideways scroll at 320 px; the hero anim
 
 - **Preprocessing now matches training.** The browser used its own image resize, which differs from the Pillow resize used in training. On the 40 least confident test scans, 10 got a different top class in the browser than in Python. The resize is now done in JavaScript the way Pillow does it: 119 of 120 compared scans agree with Python (39 of 40 least confident), largest pixel difference 2 levels.
 - **The shipped engine reproduces the reported figures.** Running the deployed JavaScript engine and float16 weights over all 455 test images (with Python-prepared inputs) gives 409 correct (Python: 408), 448 correct on detection, sensitivity 398 of 402, specificity 50 of 53.
-- **Privacy.** During a full session (upload, analysis, stability test, report, assistant) the only non-GET request was the optional assistant call for one off-topic question; no request went to a third party except the font host; no request body contained image data.
+- **Privacy.** During a full session (upload, analysis, stability test, report, chat) the only non-GET requests were chat messages to `/api/ask`; no request went from the browser to a third party except the font host; no request body contained image data or any result field. (Re-checked in v2.7 with Nora.)
 - **Session deletion.** After "clear the session" the uploaded image's URL is revoked, no image element points to it, and localStorage, sessionStorage, IndexedDB and the offline cache hold nothing about the scan (localStorage keeps only the language choice).
 - **PDF.** Opens as a valid 2-page A4 PDF with both images and every required section, online and offline, with no signature, diagnosis or treatment wording.
 
@@ -155,6 +178,7 @@ Full list in `docs/AUDIT.md`. In short: sideways scroll at 320 px; the hero anim
 - Evaluation on images from other hospitals and scanners.
 - Proof-reading of the Hindi and Hinglish text by a fluent speaker.
 - Self-hosting the fonts.
+- A real conversation with Nora on the live site, in all three languages (manual test 6).
 - A check of the deployment files and content security policy on a real Vercel deployment.
 - Inference speed on phones.
 
@@ -165,6 +189,8 @@ Full list in `docs/AUDIT.md`. In short: sideways scroll at 320 px; the hero anim
 - Scores are calibrated on validation data from the same dataset. They are not probabilities of medical correctness.
 - Grad-CAM is a coarse 7 x 7 influence map, not a segmentation.
 - The first visit downloads 5.6 MB before a scan can be analysed: about 8 s at 9 Mbit/s and about 34 s at 1.6 Mbit/s.
+- Nora's online answers are written by a general language model. They can be wrong. The function instructs it not to diagnose or advise treatment, but that is an instruction, not a guarantee.
+- Voice input uses the browser's speech service: Chrome and Edge only, online only, and the audio goes to the browser vendor.
 - No clinical validation of any kind.
 
 ## Credits
