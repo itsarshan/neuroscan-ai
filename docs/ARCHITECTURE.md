@@ -69,3 +69,54 @@ All thresholds are in `js/config.js`.
 ## Interface languages
 
 `js/i18n.js` holds 141 studio strings as `[English, Hindi, Hinglish]`. Static elements carry a `data-i18n` attribute; dynamic text calls `T('key', values)`. ScanGuard checks and NeuroTrust reasons carry their numbers as data (`check.v`, `decision.codes`) so the same fact can be written in any of the three languages, while their English sentences stay on the object for the PDF. The choice is kept in `localStorage` under `ns-lang`.
+
+## Pages and routing (v3.0)
+
+One `index.html` holds six `<section class="view">` elements. `show()` in `js/app.js` un-hides one of them; `go()` changes the address with the History API. Nothing is reloaded, so the worker holding the model, the open scan, the chat and a voice session all survive navigation.
+
+| Piece | Job |
+|---|---|
+| `vercel.json` rewrites | `/analyze`, `/research`, `/technology`, `/about`, `/privacy` all return `index.html`, so direct links and refresh work |
+| `sw.js` | answers navigations to those addresses from the saved `index.html`, also offline |
+| `route()` | reads the address on load and on back/forward; translates old `/#analyze` links |
+| `<meta name="ns-router">` | `path` on a real host. Set to `hash` where rewrites are impossible (the chat preview), which gives `#analyze` addresses instead |
+
+## Nora: where a sentence goes (v3.0)
+
+```
+typed or spoken sentence
+        |
+  js/commands.js  (on the device, fixed patterns, three languages)
+        |
+   +----+-------------------------+-----------------------------+
+   | a site command               | about the visitor's result  | any other question
+   v                              v                             v
+ ACTIONS in js/app.js       js/assistant.js               api/ask.js -> Groq (text only)
+ (17 names, checked args)   (built on the device)         falls back to js/assistant.js
+```
+
+`ACTIONS` is the only way Nora can touch the site. Each action checks the state first (is a scan selected, is it analyzed, is the model loaded) and returns `ok` only after the change has happened. `resetAnalysis` and `clearHistory` set a pending confirmation and do nothing until a yes arrives.
+
+## Voice: three layers (v3.0)
+
+| Layer | Speech to text | Thinking | Speech out | When |
+|---|---|---|---|---|
+| 1 real-time | Gemini Live | Gemini Live, with `ACTIONS` as function calls | Gemini Live audio | `GEMINI_API_KEY` set, visitor online. Experimental |
+| 2 turn by turn | Browser recogniser, or Whisper at Groq | `js/commands.js`, then Groq GPT-OSS 20B | Browser voice | Default |
+| 3 local | none (typed) | `js/commands.js`, then built-in notes | Browser voice on request | Offline, or every quota used up |
+
+Moving down a layer is never silent: voice mode stops, says why, names the next speech service and waits for "yes". Chat answers fall back to the built-in notes automatically, and the status line says so.
+
+Limits that keep usage small: chat history of 8 messages, answers capped at 700 tokens, 20 chat requests and 15 voice clips a minute per address, clips up to about 1 MB, no upload when nobody spoke, no audio streamed while muted, voice sessions ended after 75 s of quiet (60 s in Live) or 15 minutes (10 in Live).
+
+## What each outside service receives (v3.0)
+
+| Service | Receives | Never receives |
+|---|---|---|
+| Groq, chat | typed or transcribed messages, Nora's earlier online replies, language, page name | image, heatmap, result, scores |
+| Groq, Whisper | a short audio clip of one utterance, language | anything else |
+| Browser speech service | the visitor's voice while listening (sent by the browser itself) | page content |
+| Gemini Live | microphone audio while unmuted; `{ok, message}` results of site actions | image, heatmap, result. "Explain this result" returns only "explained on the device" |
+| Google Fonts | one request for typefaces | anything about the session |
+
+API keys exist only in the three functions in `api/`. The browser gets a Gemini token that works once, must be used within a minute and dies after ten.

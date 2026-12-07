@@ -76,6 +76,8 @@ async def main():
         await pg.click('#stabBtn'); await pg.wait_for_selector('#stabOut .verdict', timeout=60000); await pg.wait_for_timeout(300); await a11y('analyze 3 uncertain, all sections open')
         await pg.click('.nora-btn'); await pg.wait_for_timeout(600); await pg.locator('#qgrid button').nth(8).click(); await pg.fill('#askIn','what is an MRI?'); await pg.press('#askIn','Enter'); await pg.wait_for_timeout(1200); await a11y('nora panel open'); await pg.keyboard.press('Escape')
         await pg.goto(BASE+'#research'); await pg.wait_for_timeout(4500); await a11y('research'); await pg.goto(BASE+'#about'); await pg.wait_for_timeout(4500); await a11y('about')
+        await pg.goto(BASE+'technology'); await pg.wait_for_timeout(4500); await a11y('technology'); await pg.goto(BASE+'privacy'); await pg.wait_for_timeout(4500); await a11y('privacy'); await pg.goto(BASE+'team'); await pg.wait_for_timeout(4500); await a11y('team')
+        await pg.evaluate("() => document.querySelector('[data-voice-open]').click()"); await pg.wait_for_timeout(900); acc['voice mode']=await pg.evaluate(A11Y.replace("document.getElementById('nora').hidden ? '.view:not([hidden]) *, header *, footer *' : '#nora *'","'#voice *'")); await pg.keyboard.press('Escape')
         R['accessibility']={k:dict(images_without_alt=v['imgNoAlt'], buttons_without_name=v['btnNoName'], links_without_name=v['linksNoName'], inputs_without_label=v['inputNoLabel'], positive_tabindex=v['tabindexPositive'], low_contrast=v['contrast']) for k,v in acc.items()}; R['h1_per_screen']=acc['home']['headings']
         for k,v in R['accessibility'].items(): print('a11y', k, {a:(b if a!='low_contrast' else b[:8]) for a,b in v.items() if b}, flush=True)
         # keyboard: tab through the studio's first stage
@@ -85,7 +87,7 @@ async def main():
         vp={}
         for w,h in ((320,640),(360,740),(390,844),(414,896),(768,1024),(844,390),(1024,768),(1280,720),(1440,900),(1920,1080)):
             await pg.set_viewport_size({'width':w,'height':h}); bad=[]
-            for v in ('home','analyze','research','about'):
+            for v in ('home','analyze','research','technology','about','team','privacy'):
                 await pg.goto(BASE+'#'+v); await pg.wait_for_timeout(250); sw=await pg.evaluate('document.documentElement.scrollWidth')
                 if sw>w: bad.append(f'{v}:{sw}')
             vp[f'{w}x{h}']=bad or 'ok'

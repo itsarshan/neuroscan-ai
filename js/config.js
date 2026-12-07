@@ -2,7 +2,7 @@
 (function (root) {
   const NS = root.NS = root.NS || {};
   NS.config = {
-    appVersion: '2.7.0',
+    appVersion: '3.4.0',
     modelVersion: 'NS-MNV2-1.0',
     modelDate: '2026-12-05',
     classes: ['Glioma', 'Meningioma', 'No tumor', 'Pituitary'],

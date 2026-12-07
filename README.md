@@ -4,20 +4,53 @@
 
 > NeuroScan is an educational and research prototype. It is not a medical diagnostic device and must not replace professional medical evaluation.
 
+## What is new in v3.3: header, logo and the team page
+
+- **Header:** a floating capsule with the logo on the left and five lowercase links (analyze, research, technology, about, team), and a separate solid black "say hi to nora" button beside it. The logo is the home button. On phones the links fold into a "menu" button inside the capsule and the Nora button stays in the header.
+- **Logo:** the wordmark is now **neuroscan.ai** with an original mark: a rosette of six interlaced ellipses around a centre point, drawn as a small SVG. The same mark is the favicon and the app icons (`icons/`). This is branding only; the site address is unchanged.
+- **Team page:** the team section moved from About to its own address, `/team`, and opens straight on the heading. About keeps a short pointer to it. Spacing is tighter, supporting type is smaller, and the background grid marks are switched off on that page.
+- **Nora:** "open the team page" and "team page kholo" go to `/team`. "Meet the team", "who developed NeuroScan?" and "NeuroScan kisne banaya hai?" go there and she names the four members.
+
+## What is new in v3.2: the team
+
+- **Team section on the About page** (`/about`, section "the team"): four full-colour portraits in a staggered four-column layout, two columns on tablets, one on phones. A compact preview with a "meet the team" link sits near the bottom of the homepage.
+- **One place to edit:** `js/team.js` holds the heading, the supporting line and each member's name, role, description and photo. The pages, Nora's answers and both serverless functions read it.
+- **Photos** are in `team/` as 800 x 960 WebP files (23 to 36 KB each), lazy-loaded. They were cropped to one shape with the head in the same position. Colours and faces were not edited; one photo had its plain backdrop extended a little above the hair so it matches the others.
+- **Nora:** "meet the team", "show me the developers", "who built NeuroScan?", "NeuroScan kisne banaya hai?" open the section and she names the four members and their roles. "Who worked on machine learning?" names the matching member. She says only what is in `js/team.js`.
+
+## What is new in v3.1
+
+- **Gemini Live hardened.** The default model is `gemini-3.8-live`. You do not need to set `GEMINI_LIVE_MODEL`. If Google refuses a connection, the site tries stricter-to-looser setups and then the other Live models (`gemini-4-live`, `gemini-3.1-flash-live-preview`) by itself, and falls back to turn-by-turn voice if none is accepted.
+- **Connection test.** Nora's chat > "service status and usage" > "test the real-time voice connection" asks Google for a token and opens the connection without using the microphone. It reports the model that worked, or Google's own reason for refusing.
+- The status panel shows which optional services are set up, and the token count Gemini reports for the last voice session.
+
+Real-time voice has still not been run against Google's service from the build environment, which has no key. The connection test above is the first thing to run after deploying.
+
+## What is new in v3.0
+
+- **Pages with their own addresses:** `/`, `/analyze`, `/research`, `/technology`, `/about`, `/privacy` (and `/team` since v3.3). Moving between them does not reload the site, so the loaded model, the open scan and a conversation with Nora are kept.
+- **Voice mode:** Nora listens, answers aloud and listens again. English, Hindi and Hinglish.
+- **Voice and typed commands:** "open research", "select sample B", "heatmap dikhao", "download the report" and more operate the site. They are recognised on the device with no AI request. Full list in `docs/VOICE_COMMANDS.md`.
+- **Three layers, so something always works:** real-time voice through Gemini Live (optional, experimental) → turn-by-turn voice with Groq and the browser's own voice → built-in notes and commands with no cloud service at all.
+- **Service status and usage** inside Nora's chat: which service is active, what the provider reports as remaining, and warnings before a free limit runs out.
+- Progress, decisions and blockers for this release are in `DEVELOPMENT_PROGRESS.md`. A five-minute presentation script is in `docs/DEMO_SCRIPT.md`.
+
+Not yet done with real services or hardware: a spoken conversation with a real microphone, Whisper and Gemini Live against the real services, and the page addresses on a real Vercel deployment. See "Feature status".
+
 ## Run it on your computer
 
 No install and no build step. You only need Python (or any static file server).
 
     cd neuroscan-ai
-    python3 -m http.server 8000
+    node training/dev_server.js
 
-Open http://localhost:8000. Opening `index.html` by double-click does not work, because browsers block the model and the worker on `file://`.
+Open http://localhost:8000. This needs Node 18 or newer and installs nothing. It serves every page address the way Vercel does and runs the three functions in `api/`. (`python3 -m http.server` still shows the home page, but addresses such as `/analyze` only work with the Node server.) Opening `index.html` by double-click does not work, because browsers block the model and the worker on `file://`.
 
-That server shows the whole site, with Nora answering from the device. To try Nora's online answers on your computer as well, use the small Node server that also runs the serverless function (Node 18 or newer, nothing to install):
+Without keys Nora answers from the device. To try her online answers and Whisper on your computer:
 
     GROQ_API_KEY=your_key node training/dev_server.js
 
-Never write the key into a file in this folder.
+Never write a key into a file in this folder. `.env.example` lists the variable names only.
 
 ## Deploy on Vercel
 
@@ -37,33 +70,72 @@ Or from a terminal in this folder: `npx vercel`, then `npx vercel --prod`.
 
 Three files control the deployment:
 
-- `vercel.json` sets caching (the service worker is never cached, the model and samples for a day) and two security headers.
+- `vercel.json` sets caching (the service worker is never cached, the model and samples for a day), two security headers, and the rewrite that sends `/analyze`, `/research`, `/technology`, `/about`, `/team` and `/privacy` to `index.html`.
 - `.vercelignore` keeps `training/`, `docs/` and `README.md` out of the live site. They stay in the repository.
 - The content security policy is a `<meta>` tag near the top of `index.html`. If you add a script, font or API from another address, add that address there or the browser will block it.
 
 These files were checked locally only, not on a real Vercel deployment. After the first deploy, open the site, press F12 and confirm the Console shows no red "Content Security Policy" lines, then run one sample scan.
+
+### Review this release on a branch first
+
+This release is meant to be looked at before it replaces the live site. From your repository folder, after copying the new files in:
+
+    git checkout -b feature/nora-voice-agent
+    git add -A
+    git commit -m "v3.3: pages, voice mode, Gemini Live, team page, new header"
+    git push -u origin feature/nora-voice-agent
+
+Vercel builds a separate preview address for that branch and leaves the live site alone. Open the preview, run manual tests 9 and 12 in `docs/MANUAL_TESTS.md`, and merge into `main` only when you are satisfied. Environment variables must also be enabled for the Preview environment in Vercel, or Nora will answer from the device on the preview.
+
+### Environment variables
+
+| Name | Needed for | Required |
+|---|---|---|
+| `GROQ_API_KEY` | Nora's online answers and Whisper speech-to-text | No. Without it Nora uses her built-in notes |
+| `GEMINI_API_KEY` | Real-time voice through Gemini Live (experimental) | No. Without it voice mode is turn by turn |
+| `GEMINI_LIVE_MODEL` | A different Live model | No. Leave it unset: the default `gemini-3.8-live` is used, with automatic fallback to other Live models |
+| `GROQ_MODEL`, `GROQ_STT_MODEL` | Different Groq model names | No. If you set `GROQ_MODEL`, it must be a chat model that exists at Groq, for example `openai/gpt-oss-20b` |
+
+Do not turn on billing for these keys. The site is built to stay inside free allowances and to fall back when one runs out; what those allowances are is set by Groq and Google and can change, so check their consoles. Check status after deploying: `/api/ask`, `/api/transcribe` and `/api/voice-token` each answer `{"configured":true or false,"model":"…"}`.
 
 ### Nora's online answers (Groq)
 
 1. In Vercel open the project, then Settings > Environment Variables. Add `GROQ_API_KEY` with your Groq key for the Production environment.
 2. Redeploy (Deployments > the latest one > Redeploy). Environment variables only reach new deployments.
 3. Check it: open `https://<your-site>/api/ask` in the browser. It should show `{"configured":true,"model":"openai/gpt-oss-20b"}`. If it shows `"configured":false`, the key is missing or the site was not redeployed.
-4. Open the site, press "talk to nora" and type a question. The status line should read "online · answers by openai/gpt-oss-20b through Groq" and the answer should be labelled "online answer".
+4. Open the site, press "say hi to nora" and type a question. The status line should read "online · answers by openai/gpt-oss-20b through Groq" and the answer should be labelled "online answer".
 
 The key is read only in `api/ask.js` with `process.env.GROQ_API_KEY`. It is never in the page, the repository or a response. To use another Groq model, add a second variable `GROQ_MODEL`.
 
 Without a key, offline, or when Groq does not answer, Nora uses her built-in knowledge base and says so in the status line.
 
-When you change any file, raise the cache name in `js/precache.js` (now `neuroscan-v2.7.0`) so installed copies fetch the update.
+When you change any file, raise the cache name in `js/precache.js` (now `neuroscan-v3.4.0`) so installed copies fetch the update.
+
+## Installing NeuroScan as an app (v3.4)
+
+NeuroScan is a Progressive Web App. On the deployed site, in Chrome or Edge, the footer shows an "Install NeuroScan" button once the browser offers installation; pressing it opens the browser's own install dialog. Installed, it runs in its own window, with its own icon, and the scan analysis works with no internet.
+
+- `manifest.json`: name "NeuroScan AI", short name "NeuroScan", standalone window, starts at `/`, ivory background and theme.
+- `icons/`: the rosette in black on ivory at 192 and 512 px, the same as maskable icons (emblem inside the safe zone, for Android), `apple-touch-icon.png` (180 px), `icon.svg`, and `favicon.ico` in the site root.
+- `sw.js` saves the page, styles, scripts, model weights, engine, samples, team photos and icons on the first visit. It never saves anything under `/api/`, so Nora's online answers, voice clips and tokens are never stored. An uploaded scan is read by the page and never passes through the service worker.
+- The button is shown only when the browser has really offered installation (`beforeinstallprompt`). Safari and Firefox make no such offer, so there the footer shows a link with the manual steps instead. Inside the installed app neither is shown.
+- After a new deployment the app fetches the new files in the background and shows "A new version of NeuroScan is ready. refresh now". It does not reload by itself, because a scan may be open.
+- Offline, Nora answers from her built-in knowledge and her status line says "no internet · answering from this device". Voice input and the live voice need the internet and say so.
+
+Installation itself has not been tested by us: see `docs/MANUAL_TESTS.md`, test 5.
 
 ## Folder structure
 
 | Path | What it is |
 |---|---|
-| `index.html` | All four screens: Home, Analyze, Research, About |
+| `index.html` | All seven pages: Home, Analyze, Research, Technology, About, Team, Privacy, plus Nora's chat panel and voice mode |
 | `css/styles.css` | The neuroscan. design system (see `docs/DESIGN.md`) and all screen styles |
-| `js/home.js` | Homepage only: stippled hero figure, scroll reveals, ScanGuard and NeuroTrust demonstrations |
+| `js/home.js` | Stippled hero figure, scroll reveals, and the ScanGuard and NeuroTrust demonstrations (now on the Technology page) |
+| `js/commands.js` | Command router: which sentence means which site action, in three languages. Loaded when Nora is opened |
+| `js/voice.js` | Voice mode: orb, conversation loop, browser and Whisper speech-to-text. Loaded when voice mode is opened |
+| `js/voice-live.js`, `js/pcm-worklet.js` | Experimental real-time voice through Gemini Live. Loaded only when a Gemini key is set |
 | `js/config.js` | Every threshold and version number in one place |
+| `js/team.js`, `team/` | The team: heading, names, roles, descriptions and the four photographs. Edit here only |
 | `js/engine.js` | Hand-written MobileNetV2 inference + Grad-CAM (unchanged from v1) |
 | `js/worker.js` | Web Worker: loads the model once, runs inference off the main thread |
 | `js/scanguard.js` | Input validation: file, integrity, resolution, blank, blur, brain MRI check |
@@ -71,13 +143,17 @@ When you change any file, raise the cache name in `js/precache.js` (now `neurosc
 | `js/assistant.js` | Nora's built-in knowledge base in English, Hindi and Hinglish (works offline) |
 | `js/i18n.js` | Studio interface text in English, Hindi and Hinglish |
 | `js/pdf-lite.js` | 90-line PDF writer for the research report |
-| `js/app.js` | Page logic, in the order a scan moves through the app |
-| `js/precache.js`, `sw.js`, `manifest.webmanifest` | Offline mode (PWA) |
+| `js/app.js` | Page logic: routing, the scan's path through the app, Nora's chat, the allowlist of site actions, the usage panel |
+| `js/precache.js`, `sw.js`, `manifest.json`, `icons/`, `favicon.ico` | Installable app and offline mode (PWA) |
 | `model/` | `model.json` (layer list) and `model.bin` (2.87 M weights as 16-bit floats, 5.7 MB) |
 | `samples/` | Four public test-set scans used for demonstrations |
 | `api/ask.js` | Vercel serverless function: Nora's online answers through Groq (`openai/gpt-oss-20b`). Holds the only use of the API key |
 | `training/` | Python training scripts, metrics files, unit tests, browser tests, test images, and `dev_server.js` for local development |
-| `docs/` | `DESIGN.md`, `ARCHITECTURE.md`, `TESTING.md`, `MANUAL_TESTS.md`, `AUDIT.md` |
+| `api/transcribe.js` | Serverless function: speech to text through Whisper at Groq, for browsers with no speech recogniser |
+| `api/voice-token.js` | Serverless function: swaps the Gemini key for a single-use, ten-minute token with Nora's instructions and tools locked in |
+| `api/_shared.js` | Rate limiting and request checks shared by the three functions |
+| `docs/` | `DESIGN.md`, `ARCHITECTURE.md`, `TESTING.md`, `MANUAL_TESTS.md`, `AUDIT.md`, `VOICE_COMMANDS.md`, `DEMO_SCRIPT.md` |
+| `DEVELOPMENT_PROGRESS.md`, `.env.example` | Progress log for v3.0; names of the environment variables |
 | `vercel.json`, `.vercelignore`, `.gitignore` | Deployment settings |
 
 ## Reported research results
@@ -112,7 +188,20 @@ Not measured: phones, Firefox, Safari, a real Vercel deployment.
 
 ## Feature status
 
-### Implemented and tested (104 automated browser checks and 25 server-function checks pass, see docs/TESTING.md)
+### v3.0 at a glance
+
+| | Feature | State |
+|---|---|---|
+| Completed | Six pages with addresses, back and forward, refresh, old `/#analyze` links | Tested in Chromium with the local Vercel-like server |
+| Completed | Navigation, mobile menu, footer, restructured Home, Analyze in five steps, Research in 12 sections, Technology, About, Privacy | Tested; layouts checked at five screen sizes |
+| Completed | Typed commands in three languages, 17 allowlisted actions, confirmation before destructive ones | 144 sentences and 21 browser checks |
+| Completed | Usage and service status panel, quota (429) handling, 80% and 95% warnings from Groq's headers | Tested with stand-in headers |
+| Completed, real hardware untested | Voice mode turn by turn with the browser's recogniser and voice | Tested with stand-in speech engines; never heard or spoken to by a person |
+| Completed, real service untested | Whisper fallback | Tested end to end with Chromium's fake microphone and a stand-in for Groq |
+| Experimental | Gemini Live real-time voice | Built from Google's documentation. Tested only against a simulated service. A built-in connection test and automatic fallbacks (five setups and three models) are there because the real service has not yet accepted a connection from this code |
+| Pending | Real-device voice test, Firefox and Safari, a real Vercel preview, proof-reading of Hindi and Hinglish | Needs a person |
+
+### Implemented and tested before v3.0 (re-checked: 108 browser checks, see docs/TESTING.md)
 
 | Feature | Notes |
 |---|---|
@@ -129,7 +218,7 @@ Not measured: phones, Firefox, Safari, a real Vercel deployment.
 | Prediction stability test | Original, brightness +8%, rotation 5 degrees |
 | Offline mode | Tested with the network disabled: page loads, model loads, inference runs |
 | PDF research report | Generated on the device with `pdf-lite.js`, for analyzed scans. Refused inputs no longer offer a report (v2.3) |
-| Nora, the assistant | "talk to nora" in the navigation (a floating button on phones) opens a chat panel on every screen. Quick questions and questions about the visitor's own result are answered on the device. Other typed or spoken questions go to Groq when online, with the conversation so far as context. English, Hindi and Hinglish. Microphone input, a Listen button under every answer, and spoken answers to spoken questions. A switch turns online answers off |
+| Nora, the assistant | "say hi to nora" in the navigation (a floating button on phones) opens a chat panel on every screen. Quick questions and questions about the visitor's own result are answered on the device. Other typed or spoken questions go to Groq when online, with the conversation so far as context. English, Hindi and Hinglish. Microphone input, a Listen button under every answer, and spoken answers to spoken questions. A switch turns online answers off |
 | Multi-scan comparison | Up to 5 images, read one after another |
 | Session history and Clear session | Memory only, nothing persisted |
 
@@ -151,7 +240,7 @@ Not measured: phones, Firefox, Safari, a real Vercel deployment.
 
 ### Added in v2.7: Nora
 
-- A global "talk to nora" button and chat panel replace the assistant section that was inside Analyze.
+- A global "say hi to nora" button and chat panel replace the assistant section that was inside Analyze.
 - `api/ask.js` was rewritten for `openai/gpt-oss-20b`: multi-turn chat, a language instruction per request, limits on length and rate, and a refusal of calls from other websites.
 - The page no longer sends anything about a scan to the server. Before v2.7 the optional request included the reading label and scores; that field is gone, and the function ignores any field other than `lang` and `messages`.
 - What does go to Groq when online answers are on: the messages typed or spoken in the chat, and Nora's earlier online replies as context. A visitor who types their own result into the chat is sending it; the panel says so.
@@ -171,7 +260,6 @@ Full list in `docs/AUDIT.md`. In short: sideways scroll at 320 px; the hero anim
 
 ### Pending
 
-- Team names on the About page. Four lines read "name to be added"; edit the list with id `team-list` in `index.html`.
 - Fine-tuning the full network on a GPU (the backbone is frozen). Not done: this release does not retrain the tumor model.
 - Weight quantization. Not attempted: the model is already 5.7 MB and accuracy would need re-validation.
 - A patient-level data split. Not possible with this dataset, which has no patient identifiers.
@@ -191,6 +279,9 @@ Full list in `docs/AUDIT.md`. In short: sideways scroll at 320 px; the hero anim
 - The first visit downloads 5.6 MB before a scan can be analysed: about 8 s at 9 Mbit/s and about 34 s at 1.6 Mbit/s.
 - Nora's online answers are written by a general language model. They can be wrong. The function instructs it not to diagnose or advise treatment, but that is an instruction, not a guarantee.
 - Voice input uses the browser's speech service: Chrome and Edge only, online only, and the audio goes to the browser vendor.
+- Voice commands are matched against a fixed list of phrasings. An unusual phrasing is treated as a question.
+- In turn-by-turn voice you cannot talk over Nora; press "stop speaking". Her voice is the browser's built-in one and its quality, especially for Hindi, depends on the device.
+- Free allowances at Groq and Google are theirs to change. When one runs out Nora falls back and says so; she cannot raise it.
 - No clinical validation of any kind.
 
 ## Credits

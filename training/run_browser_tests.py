@@ -10,9 +10,7 @@ async def main():
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         reqs=[]; pg.on('request', lambda r: reqs.append((r.method, r.url, len(r.post_data or ''), r.post_data or '')))
         # stand-in speech engines: this browser has no audio or microphone, so these record what the app ASKS them to do
-        await ctx.add_init_script("""window.__spoken=[]; window.SpeechSynthesisUtterance=function(t){this.text=t;};
-          Object.defineProperty(window,'speechSynthesis',{value:{speaking:false,getVoices:()=>[],cancel(){},speak(u){window.__spoken.push({text:u.text,lang:u.lang});}},configurable:true});
-          window.SpeechRecognition=window.webkitSpeechRecognition=function(){const me=this; this.start=()=>setTimeout(()=>me.onresult&&me.onresult({results:[[{transcript:'what is glioma'}]]}),50);};""")
+        await ctx.add_init_script(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'stubs.js'))
         txt=lambda s: pg.inner_text(s)
         async def done(): await pg.wait_for_function("() => (document.getElementById('stBadge').textContent!=='No result' && document.getElementById('stageProg').hidden)", timeout=60000)
         async def upload(name): await pg.set_input_files('#fileIn', os.path.join(IN,name)); await pg.wait_for_timeout(700)
@@ -21,11 +19,13 @@ async def main():
         await pg.wait_for_function("() => (document.getElementById('pvMs').textContent.includes('ms'))", timeout=90000)
         ok('overview: preview shows a real model result', 'glioma' in (await txt('#pvHead')).lower(), await txt('#pvHead')+' / '+await txt('#pvMs'))
         await pg.wait_for_timeout(4300); await pg.screenshot(path=OUT+'/home.png', full_page=True)
-        ok('home: ScanGuard demo shows a real sharpness score', (await txt('#sgScore')).isdigit(), await txt('#sgScore')+' | '+await txt('#sgVerdict'))
-        await pg.fill('#sgBlur','85'); await pg.dispatch_event('#sgBlur','input'); ok('home: blurring the sample stops the reading', 'too blurred' in await txt('#sgVerdict'), await txt('#sgScore'))
-        ok('home: NeuroTrust demo, confident', 'prediction available: glioma' in await txt('#ntVerdict'))
-        await pg.fill('#ntMix','50'); await pg.dispatch_event('#ntMix','input'); ok('home: NeuroTrust demo, ambiguous scores abstain', 'exact classification is uncertain' in await txt('#ntVerdict'))
-        ok('home: NeuroEdge shows the model loaded on this device', 'loaded on this device' in await txt('#edgeModel'), await txt('#edgeModel'))
+        await pg.click('a[data-nav=technology]'); await pg.wait_for_timeout(1200); ok('routing: the navigation opens /technology without reloading', await pg.evaluate("location.pathname")=='/technology' and await pg.is_visible('#view-technology'))
+        ok('technology: ScanGuard demo shows a real sharpness score', (await txt('#sgScore')).isdigit(), await txt('#sgScore')+' | '+await txt('#sgVerdict'))
+        await pg.fill('#sgBlur','85'); await pg.dispatch_event('#sgBlur','input'); ok('technology: blurring the sample stops the reading', 'too blurred' in await txt('#sgVerdict'), await txt('#sgScore'))
+        ok('technology: NeuroTrust demo, confident', 'prediction available: glioma' in await txt('#ntVerdict'))
+        await pg.fill('#ntMix','50'); await pg.dispatch_event('#ntMix','input'); ok('technology: NeuroTrust demo, ambiguous scores abstain', 'exact classification is uncertain' in await txt('#ntVerdict'))
+        ok('technology: NeuroEdge shows the model loaded on this device', 'loaded on this device' in await txt('#edgeModel'), await txt('#edgeModel'))
+        await pg.click('a[data-nav=home]'); await pg.wait_for_timeout(600)
         await pg.click('[data-pv=notumor]'); await pg.wait_for_function("() => (document.getElementById('pvHead').textContent.includes('No tumor'))", timeout=30000); ok('home: experience switches sample with a real result', True, await txt('#pvTop'))
         for w in (1440,1280,768,390):
             await pg.set_viewport_size({'width':w,'height':900}); await pg.wait_for_timeout(350); sw=await pg.evaluate('document.documentElement.scrollWidth'); ok(f'home at {w}px: no sideways scroll', sw<=w, sw); await pg.screenshot(path=OUT+f'/home_{w}.png')
@@ -84,7 +84,7 @@ async def main():
         srv=lambda path: _u.urlopen(BASE+path).read().decode()
         nposts=lambda: len([r for r in reqs if r[0]=='POST'])
         before=srv('__last')
-        await pg.click('.nora-row [data-nora-open]'); await pg.wait_for_timeout(700); last=lambda: pg.locator('#askLog .msg.a').last.inner_text()
+        await pg.click('.st-export [data-nora-open]'); await pg.wait_for_timeout(700); last=lambda: pg.locator('#askLog .msg.a').last.inner_text()
         ok('nora: "ask nora" opens the panel and explains this result on the device', await pg.is_visible('#nora') and 'glioma' in (await last()).lower() and 'answered on this device' in await last(), (await last())[:90])
         ok('nora: explaining the result sent nothing to the server', nposts()==0 and srv('__last')==before)
         ok('nora: status shows online answers by openai/gpt-oss-20b', 'openai/gpt-oss-20b' in await txt('#noraStatus'), await txt('#noraStatus'))
@@ -102,7 +102,7 @@ async def main():
         ok('nora: online answer is labelled, formatted safely (bold and bullets, no raw markup)', 'online answer' in await last() and await pg.locator('#askLog .msg.a').last.locator('li').count()==2 and await pg.locator('#askLog .msg.a').last.locator('strong').count()==1 and '**' not in await last())
         ok('nora: the result explained on the device is not in the history sent to Groq', 'pattern match' not in flat and 'most similar' not in flat and 'tumor score' not in flat and len(body['messages'])==6, len(body['messages']))
         sent=[_j.loads(r[3]) for r in reqs if r[0]=='POST']
-        ok('nora: every request holds only "lang" and "messages"', all(sorted(s.keys())==['lang','messages'] for s in sent) and len(sent)==3, [sorted(s.keys()) for s in sent])
+        ok('nora: every request holds only "lang", "messages" and the page name', all(sorted(s.keys())==['lang','messages','page'] and s['page'] in ('home','analyze','research','technology','about','team','privacy') for s in sent) and len(sent)==3, [sorted(s.keys()) for s in sent])
         srv('__mode?m=fail'); await pg.fill('#askIn','tell me about the weather'); await pg.press('#askIn','Enter'); await pg.wait_for_timeout(900)
         ok('nora: when the online service fails she answers from the device and says so', 'I can explain' in await last() and 'did not answer' in await txt('#noraStatus'), await txt('#noraStatus'))
         srv('__mode?m=ok'); await pg.uncheck('#noraOnline'); np=nposts(); await pg.fill('#askIn','privacy kaise safe hai?'); await pg.press('#askIn','Enter'); await pg.wait_for_timeout(400)
@@ -119,15 +119,15 @@ async def main():
         await pg.click('#view-studio [data-lang=hg]'); await pg.wait_for_timeout(200); ok('Hinglish interface', 'karo' in await txt('#pdfBtn') and 'milta hai' in await txt('#resDetail'), await txt('#resDetail'))
         await pg.click('#view-studio [data-lang=en]'); await pg.wait_for_timeout(200); await pg.click('#speakBtn'); sp=await pg.evaluate('window.__spoken.slice(-1)[0]')
         ok('read aloud (stubbed engine): English result sentence requested', sp and 'glioma' in sp['text'].lower() and 'not a diagnosis' in sp['text'] and sp['lang']=='en-IN', str(sp)[:140])
-        await pg.click('.nora-btn'); await pg.wait_for_timeout(500); nq=await pg.locator('#askLog .msg.u').count(); await pg.click('#micBtn'); await pg.wait_for_timeout(1000); sp=await pg.evaluate('window.__spoken.slice(-1)[0]')
+        await pg.evaluate("() => { window.__say = ['what is glioma']; }"); await pg.click('.nora-btn'); await pg.wait_for_timeout(500); nq=await pg.locator('#askLog .msg.u').count(); await pg.click('#micBtn'); await pg.wait_for_timeout(1000); sp=await pg.evaluate('window.__spoken.slice(-1)[0]')
         ok('voice input (stubbed recogniser): a spoken question is asked, answered online and the answer is read aloud', await pg.locator('#askLog .msg.u').count()==nq+1 and 'what is glioma' in await last() and sp and 'STAND-IN ANSWER' in sp['text'] and '**' not in sp['text'], str(sp)[:90])
         await pg.locator('#askLog .msg.a').last.locator('.who button').click(); ok('read aloud: the Listen button under an answer speaks it', len(await pg.evaluate('window.__spoken'))>=4)
         await ctx.set_offline(True); await pg.wait_for_timeout(300); np=nposts(); await pg.fill('#askIn','what is meningioma'); await pg.press('#askIn','Enter'); await pg.wait_for_timeout(500)
         ok('nora offline: status says no internet and the question is answered from the device', 'no internet' in await txt('#noraStatus') and 'meninges' in (await last()).lower() and nposts()==np, await txt('#noraStatus'))
         await ctx.set_offline(False); await pg.wait_for_timeout(600); await pg.click('#noraClose')
-        for v in ('home','research','about'):
-            await pg.goto(BASE+'#'+v); await pg.wait_for_timeout(300); await pg.click('.nora-btn'); await pg.wait_for_timeout(300); vis=await pg.is_visible('#nora'); await pg.click('#noraShade', position={'x':20,'y':300}); ok(f'nora: opens from the navigation on {v} and closes on a click outside', vis and await pg.is_hidden('#nora'))
-        await pg.goto(BASE+'#studio'); await pg.wait_for_timeout(300)
+        for v in ('home','research','technology','about','team','privacy'):
+            await pg.evaluate('v => NS_debug.go(v)', v); await pg.wait_for_timeout(300); await pg.click('.nora-btn'); await pg.wait_for_timeout(300); vis=await pg.is_visible('#nora'); await pg.click('#noraShade', position={'x':20,'y':300}); ok(f'nora: opens from the navigation on {v} and closes on a click outside', vis and await pg.is_hidden('#nora'))
+        await pg.click('header a[data-nav=studio]'); await pg.wait_for_timeout(300); ok('routing: the open scan survives visiting five other pages', await pg.is_visible('#stage3') and 'glioma' in (await txt('#resHead')).lower())
         # --- privacy: what left the browser so far
         base=BASE.rstrip('/'); posts=[r for r in reqs if r[0]!='GET']; ext=[r for r in reqs if not r[1].startswith(base) and 'fonts.g' not in r[1] and not r[1].startswith('blob:') and not r[1].startswith('data:')]
         ok('privacy: the only non-GET requests are chat messages to /api/ask', len(posts)>=4 and all(r[1].endswith('/api/ask') for r in posts), [(r[0],r[1][-30:],r[2]) for r in posts][:6])
@@ -142,7 +142,7 @@ async def main():
           const keys=[]; for(const n of await caches.keys()){for(const r of await (await caches.open(n)).keys()) keys.push(new URL(r.url).pathname)}
           return {alive,srcs,ls:Object.keys(localStorage),ss:Object.keys(sessionStorage),dbs:dbs.length,cached:keys,cur:window.NS_debug.cur}}""", url_before)
         ok('session deletion: the uploaded image URL is revoked and no image element still points to it', url_before and url_before.startswith('blob:') and st['alive'] is False and st['srcs']==[None,None,None] and st['cur'] is None, str(st['srcs']))
-        ok('session deletion: nothing about the scan in localStorage, sessionStorage or IndexedDB', set(st['ls'])<={'ns-lang','ns-nora-online'} and st['ss']==[] and st['dbs']==0, str(st['ls']))
+        ok('session deletion: nothing about the scan in localStorage, sessionStorage or IndexedDB', set(st['ls'])<={'ns-lang','ns-nora-online','ns-usage','ns-voice-ok'} and st['ss']==[] and st['dbs']==0, str(st['ls']))
         ok('session deletion: the offline cache holds only app files, never an uploaded image', all(('real_mri' not in k and 'uncertain' not in k and 'photo' not in k) for k in st['cached']), str(len(st['cached']))+' cached files')
         # --- research + about
         await pg.goto(BASE+'#research'); await pg.click('#benchBtn'); await pg.wait_for_function("() => (document.getElementById('benchOut').textContent.includes('median'))", timeout=60000)
@@ -151,7 +151,7 @@ async def main():
         figs=await pg.evaluate("[document.querySelectorAll('#rs2 .fig-svg circle').length, document.querySelectorAll('.cmx circle').length, document.querySelectorAll('.arch-svg rect').length]"); ok('research: dataset unit chart (303 dots), confusion matrix and architecture diagram are present', figs[0]==303 and figs[1]==13 and figs[2]>=8, figs)
         nums=await txt('#view-research'); ok('research: verified figures shown unchanged', all(x in nums for x in ['98.5','89.7','99.0','94.3','455','408 of 455','3,264','237','2,118','26 of 47','154 of 154','21 of 21','119 of 120','409 of 455']), [x for x in ['98.5','89.7','99.0','94.3','408 of 455','3,264','237','2,118','26 of 47','154 of 154','21 of 21','119 of 120','409 of 455'] if x not in nums])
         ok('research: benchmark measured', True, (await txt('#benchOut')).replace('\n',' ')); await pg.screenshot(path=OUT+'/research.png', full_page=True)
-        await pg.goto(BASE+'#about'); ok('about view: purpose, privacy, technology and team sections', await pg.is_visible('#view-about') and not await pg.is_visible('#view-home') and await pg.locator('#view-about .rs').count()==4 and await pg.locator('#team-list li').count()==4); await pg.screenshot(path=OUT+'/about.png', full_page=True)
+        await pg.goto(BASE+'#about'); ok('about page: nine sections, four team members, repository link', await pg.is_visible('#view-about') and not await pg.is_visible('#view-home') and await pg.locator('#view-about .rs').count()==9 and await pg.locator('#view-about a[href="/team"]').count()==1 and await pg.locator('#view-about a[href="https://github.com/itsarshan/neuroscan-ai"]').count()==1); await pg.screenshot(path=OUT+'/about.png', full_page=True)
         # --- dark mode + mobile
         await pg.goto(BASE+'#analyze'); ok('nav: #analyze opens the studio', await pg.is_visible('#view-studio'))
         await pg.click('[data-sample=pituitary]'); await done(); await pg.wait_for_timeout(900); await pg.screenshot(path=OUT+'/studio_new.png')
@@ -170,9 +170,9 @@ async def main():
         ok('mobile: a finger on the viewer still scrolls the page (touch-action pan-y)', (await pg.evaluate("getComputedStyle(document.querySelector('.pane-b')).touchAction"))=='pan-y')
         w=await pg.evaluate('document.documentElement.scrollWidth'); ok('mobile: results stage has no sideways scroll', w<=390, w); await pg.click('#newBtn')
         await pg.goto(BASE+'#studio'); await pg.screenshot(path=OUT+'/mobile_studio.png', full_page=True)
-        await pg.goto(BASE+'#home'); await pg.wait_for_timeout(300); fab=await pg.is_visible('.nora-fab') and await pg.is_hidden('.nora-btn'); await pg.click('.nora-fab'); await pg.wait_for_timeout(400)
+        await pg.goto(BASE+'#home'); await pg.wait_for_timeout(300); fab=await pg.is_visible('.nora-btn') and await pg.locator('.nora-fab').count()==0 and await pg.evaluate("() => { const r = document.querySelector('.nora-btn').getBoundingClientRect(); return r.right <= innerWidth && r.top < 80; }"); await pg.click('.nora-btn'); await pg.wait_for_timeout(400)
         box=await pg.evaluate("(()=>{const n=document.getElementById('nora'),r=n.getBoundingClientRect(),f=document.getElementById('askForm').getBoundingClientRect();return [Math.round(r.width),n.scrollWidth,Math.round(f.bottom),innerHeight,document.documentElement.scrollWidth]})()")
-        ok('mobile: floating "talk to nora" button replaces the navigation button and the panel fills the screen without overflow', fab and box[0]==390 and box[1]<=390 and box[2]<=box[3] and box[4]<=390, box); await pg.screenshot(path=OUT+'/mobile_nora.png'); await pg.click('#noraClose')
+        ok('mobile: the black nora button stays in the header and the panel fills the screen without overflow', fab and box[0]==390 and box[1]<=390 and box[2]<=box[3] and box[4]<=390, box); await pg.screenshot(path=OUT+'/mobile_nora.png'); await pg.click('#noraClose')
         await pg.set_viewport_size({'width':1366,'height':900})
         # --- offline
         await pg.goto(BASE+'#studio'); 

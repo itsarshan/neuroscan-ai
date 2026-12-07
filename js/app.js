@@ -16,17 +16,61 @@
 
   /* ------------------------------------------------------------------ shell */
   function toast(msg, ms = 3200) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, ms); }
-  const VIEWS = { home: 'Home', studio: 'Analyze', research: 'Research', about: 'About' };
-  function route() {
-    const h = location.hash.slice(1) === 'analyze' ? 'studio' : location.hash.slice(1), v = VIEWS[h] ? h : 'home';   // #analyze and #studio open the same screen
+  /* Pages. One HTML file holds every page, and moving between them never reloads it, so the loaded model, the open scan
+     and a running conversation with Nora all survive navigation. Each page still has its own address (/analyze, /research…):
+     vercel.json sends those addresses to index.html, and the service worker does the same offline.
+     Where the host cannot do that (a plain file server, the chat preview) <meta name="ns-router"> is "hash" and addresses look like #analyze. */
+  const VIEWS = { home: 'Home', studio: 'Analyze', research: 'Research', technology: 'Technology', about: 'About', team: 'Team', privacy: 'Privacy' };
+  const PATHS = { home: '/', studio: '/analyze', research: '/research', technology: '/technology', about: '/about', team: '/team', privacy: '/privacy' };
+  const HASHMODE = ((document.querySelector('meta[name="ns-router"]') || {}).content !== 'path') || location.protocol === 'file:';
+  const viewOfName = n => (n === 'analyze' ? 'studio' : VIEWS[n] ? n : null);
+  const viewOfPath = p => { p = p.replace(/\/+$/, '') || '/'; return Object.keys(PATHS).find(k => PATHS[k] === p) || null; };
+  let curView = null; const scrolls = {};
+  function show(v, restore) {
+    if (curView) scrolls[curView] = window.scrollY;
+    curView = v; document.documentElement.dataset.view = v;
     $$('.view').forEach(s => { s.hidden = s.dataset.view !== v; });
     $$('[data-nav]').forEach(a => { if (a.dataset.nav === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    document.title = v === 'home' ? 'neuroscan.' : VIEWS[v].toLowerCase() + ' · neuroscan.';
-    window.scrollTo(0, 0);
+    document.title = v === 'home' ? 'neuroscan.ai' : VIEWS[v].toLowerCase() + ' · neuroscan.ai';
+    $('mainNav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
+    window.scrollTo(0, restore ? (scrolls[v] || 0) : 0);
     if (v === 'home') previewRun(previewKey);
     if (v === 'research') researchFigure();
+    window.dispatchEvent(new Event('ns:route'));
   }
-  window.addEventListener('hashchange', route);
+  function jumpTo(id) { const t = id && $(id); if (t) setTimeout(() => t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), 60); return !!t; }
+  /* go to a page (and optionally to a section on it) without reloading */
+  function go(v, jump) {
+    if (!VIEWS[v]) return false;
+    if (v !== curView) {
+      if (HASHMODE) { location.hash = v === 'studio' ? 'analyze' : v; if (curView !== v) show(v); }
+      else { window.history.pushState({ v }, '', PATHS[v]); show(v); }
+    } else if (!jump) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (jump) jumpTo(jump);
+    return true;
+  }
+  function route(restore) {
+    const fromHash = viewOfName(location.hash.slice(1));
+    if (HASHMODE) return show(fromHash || 'home', restore);
+    if (fromHash) window.history.replaceState({ v: fromHash }, '', PATHS[fromHash]);      // old links such as /#analyze keep working
+    show(fromHash || viewOfPath(location.pathname) || 'home', restore);
+  }
+  window.addEventListener('popstate', () => route(true));
+  window.addEventListener('hashchange', () => { const v = viewOfName(location.hash.slice(1)); if (v && (v !== curView || !HASHMODE)) route(); });
+  document.addEventListener('click', e => {
+    const el = e.target.closest('a[href], [data-jump]'); if (!el || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    const href = el.getAttribute('href'), v = href && href.charAt(0) === '/' ? viewOfPath(href) : null;
+    if (v) { e.preventDefault(); go(v, el.dataset.jump); } else if (!href && el.dataset.jump) jumpTo(el.dataset.jump);
+  });
+  $('menuBtn').addEventListener('click', () => { const o = $('mainNav').classList.toggle('open'); $('menuBtn').setAttribute('aria-expanded', o); });
+  /* the team section (About) and its short preview (Home), both built from js/team.js */
+  (function renderTeam() {
+    const t = NS.TEAM, title = t.heading.map((l, i) => `<span${i ? ' class="l2"' : ''}>${esc(l)}</span>`).join('');
+    $('teamTitle').innerHTML = title; $('teamTitleHome').innerHTML = title; $('teamLine').textContent = t.line;
+    $('team-list').innerHTML = t.members.map(m => `<li class="tm rv"><div class="tm-photo"><img src="${esc(m.photo)}" alt="Portrait of ${esc(m.name)}" width="800" height="960" loading="lazy" decoding="async"></div>
+      <h3>${esc(m.name)}</h3><p class="tm-role"><span aria-hidden="true">${esc(m.no)}</span> ${esc(m.role)}</p><p class="tm-about">${esc(m.about)}</p></li>`).join('');
+    $('teamStrip').innerHTML = t.members.map(m => `<li><div class="tm-photo"><img src="${esc(m.photo)}" alt="Portrait of ${esc(m.name)}" width="800" height="960" loading="lazy" decoding="async"></div><p><b>${esc(m.name)}</b><span>${esc(m.role)}</span></p></li>`).join('');
+  })();
   $('appVer').textContent = 'v' + CFG.appVersion + ' · model ' + CFG.modelVersion;
 
   /* ------------------------------------------------------------------ model worker */
@@ -63,6 +107,7 @@
   function setStage(n) {
     [1, 2, 3].forEach(i => { $('stage' + i).hidden = i !== n; });
     $$('#steps li').forEach((li, i) => { if (i + 1 === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); li.classList.toggle('done', i + 1 < n); });
+    $$('.step-jump').forEach(b => { b.disabled = n !== 3; });
     if (!$('view-studio').hidden) window.scrollTo(0, 0);
   }
   function showViewer(on) { setStage(on ? 2 : 1); }
@@ -138,7 +183,7 @@
     $('s1Tag').textContent = '–'; $('s1Fill').style.width = '0'; $('s1Val').textContent = '–'; $('qTxt').textContent = '–'; $('s1Fill').parentElement.classList.remove('uncertain');
     $('s2Tag').textContent = '–'; $('s2Txt').textContent = 'Shown when stage 1 finds tumor-like features.'; $('dist').innerHTML = '';
     $('ntTop').textContent = '–'; $('ntMargin').textContent = '–'; $('ntStab').textContent = T('stab.na'); $('ntMs').textContent = '–';
-    $('pdfBtn').disabled = true; $('speakBtn').disabled = true; $('stabBtn').disabled = true;
+    $('pdfBtn').disabled = $('pdfBtn2').disabled = true; $('speakBtn').disabled = true; $('stabBtn').disabled = true;
     $('stabOut').innerHTML = '';
   }
   /* the decision from NeuroTrust, worded in the chosen language (the English originals stay on the object for the PDF) */
@@ -153,7 +198,7 @@
   function renderDecision() {
     const d = cur.decision, r = cur.result, L = loc(d);
     setMain(d.state, L.head, L.detail, L.reasons);
-    $('pdfBtn').disabled = false; $('speakBtn').disabled = false;
+    $('pdfBtn').disabled = $('pdfBtn2').disabled = false; $('speakBtn').disabled = false;
     if (d.state === 'unable') {          // never show a tumor reading for an input that failed validation
       $('s1Tag').textContent = 'Not run'; $('s1Fill').style.width = '0'; $('s1Val').textContent = 'Not shown'; $('s2Tag').textContent = 'Not run';
       $('s2Txt').textContent = 'Class scores are hidden because the input failed validation.'; $('dist').innerHTML = '';
@@ -301,6 +346,7 @@
        2. any other typed or spoken question, when the site is online: sent as text to /api/ask (Groq).
        3. offline, switched off, or the service fails: back to the built-in notes.
      Only messages from kind 2 are kept in `convo`, so a result explained on the device is never sent later as chat history. */
+  let pendingConfirm = null;
   const INTRO = $('askLog').innerHTML, SCAN_TOPICS = ['meaning', 'uncertain', 'donts'];
   const nora = { open: false, online: true, api: 'unknown', model: '', convo: [], downAt: 0, lastFocus: null, checking: null };
   try { if (localStorage.getItem('ns-nora-online') === '0') nora.online = false; } catch (e) { /* stays on for this visit */ }
@@ -316,7 +362,7 @@
     } catch (e) { toast(T('t.novoice')); }
   }
   function noraStatus() {
-    const k = !nora.online ? 'off' : !navigator.onLine ? 'offline' : nora.api === 'ready' ? 'online' : nora.api === 'nokey' ? 'nokey' : nora.api === 'down' ? 'down' : 'checking';
+    const k = !nora.online ? 'off' : !navigator.onLine ? 'offline' : nora.api === 'ready' ? 'online' : nora.api === 'nokey' ? 'nokey' : nora.api === 'quota' ? 'quota' : nora.api === 'down' ? 'down' : 'checking';
     $('noraStatus').textContent = T('nora.s.' + k, { model: nora.model }); $('noraStatus').dataset.state = k;
   }
   /* asks the server whether online answers are set up. No visitor data is sent. */
@@ -331,7 +377,7 @@
   }
   async function noraCanGoOnline() {
     if (!nora.online || !navigator.onLine) return false;
-    if (nora.api === 'unknown' || (nora.api === 'down' && Date.now() - nora.downAt > 60000)) await noraCheck();   // after a failure, try again a minute later
+    if (nora.api === 'unknown' || ((nora.api === 'down' || nora.api === 'quota') && Date.now() - nora.downAt > 60000)) await noraCheck();   // after a failure, try again a minute later
     return nora.api === 'ready';
   }
   function addMsg(cls, html, speakText, source) {
@@ -357,34 +403,38 @@
     return a.speak;
   }
   async function askFree(q, spoken) {
-    q = String(q).trim().slice(0, 600); if (!q) return; addMsg('u', `<p>${esc(q)}</p>`);
-    const topic = NS.assistant.match(q), aloud = t => { if (spoken && t) speak(t, lang, true); };
+    q = String(q).trim().slice(0, 600); if (!q) return ''; addMsg('u', `<p>${esc(q)}</p>`);
+    const topic = NS.assistant.match(q), aloud = t => { if (spoken === true && t) speak(t, lang, true); return t || ''; };
+    /* 1. is it a request to operate the site? Decided on this device by a fixed list of phrases; no language model is asked. */
+    const cmd = NS.commands ? NS.commands.parse(q, appState()) : null;
+    if (cmd) { const r = await runAction(cmd.action, cmd.args); if (r.silent) return aloud(r.text); addMsg('a', `<p>${esc(r.text)}</p>`, r.text, T(r.ok ? 'nora.src.action' : 'nora.src.local')); return aloud(r.text); }
     if (topic && SCAN_TOPICS.includes(topic) && cur && cur.decision) return aloud(answerTopic(topic));     // about this visitor's result: stays on the device
     if (await noraCanGoOnline()) {
       const wait = addMsg('a', `<p class="fine">${esc(T('nora.thinking'))}</p>`), asked = lang;
       try {
-        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000), messages = nora.convo.concat({ role: 'user', content: q }).slice(-11);
-        const r = await fetch('api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, body: JSON.stringify({ lang: asked, messages }) });   // text only: no image, no result
-        clearTimeout(t); const j = await r.json().catch(() => null); if (!r.ok || !j || !j.answer) throw (j && j.error) || r.status;
-        wait.remove(); nora.convo.push({ role: 'user', content: q }, { role: 'assistant', content: j.answer }); nora.convo = nora.convo.slice(-10); nora.model = j.model || nora.model; noraStatus();
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000), messages = nora.convo.concat({ role: 'user', content: q }).slice(-9);
+        const r = await fetch('api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, body: JSON.stringify({ lang: asked, page: curView === 'studio' ? 'analyze' : curView, messages }) });   // text only: no image, no result
+        clearTimeout(t); const j = await r.json().catch(() => null); usageNote('groq', r.status, j && j.limits); if (!r.ok || !j || !j.answer) throw (j && j.error) || r.status;
+        wait.remove(); nora.convo.push({ role: 'user', content: q }, { role: 'assistant', content: j.answer }); nora.convo = nora.convo.slice(-8);   // short history: fewer tokens per request nora.model = j.model || nora.model; noraStatus();
         const plain = j.answer.replace(/[*#`]/g, '');
         addMsg('a', rich(j.answer) + `<p class="fine">${esc(NS.assistant.note(asked))}</p>`, plain, T('nora.src.online', { model: nora.model })); return aloud(plain);
-      } catch (e) { wait.remove(); nora.api = e === 'no_key' ? 'nokey' : 'down'; nora.downAt = Date.now(); noraStatus(); }
+      } catch (e) { wait.remove(); nora.api = e === 'no_key' ? 'nokey' : (e === 'busy' || e === 'slow_down' || e === 429) ? 'quota' : 'down'; nora.downAt = Date.now(); noraStatus(); renderUsage(); }
     }
     if (topic) return aloud(answerTopic(topic));
-    const f = NS.assistant.fallback(lang); addMsg('a', `<p>${esc(f)}</p>`, f, T('nora.src.local')); aloud(f);
+    const f = NS.assistant.fallback(lang); addMsg('a', `<p>${esc(f)}</p>`, f, T('nora.src.local')); return aloud(f);
   }
   function renderQuestions() {
     $('qgrid').innerHTML = ''; NS.assistant.TOPICS.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = NS.assistant.LABEL[lang][t];
       b.addEventListener('click', () => { addMsg('u', `<p>${esc(b.textContent)}</p>`); answerTopic(t); }); $('qgrid').appendChild(b); });
   }
-  function noraReset() { $('askLog').innerHTML = INTRO; I.apply($('askLog')); nora.convo = []; if (synth) synth.cancel(); }
+  function noraReset() { $('askLog').innerHTML = INTRO; I.apply($('askLog')); nora.convo = []; pendingConfirm = null; if (synth) synth.cancel(); }
   const noraRest = () => [document.querySelector('header.top'), $('main'), document.querySelector('footer'), document.querySelector('.nora-fab')].filter(Boolean);
   function noraOpen(topic) {
     if (!nora.open) {
       nora.open = true; nora.lastFocus = document.activeElement; $('nora').hidden = false; $('noraShade').hidden = false; document.documentElement.classList.add('nora-on');
       noraRest().forEach(el => { el.inert = true; });                       // keyboard and screen readers stay inside the panel while it is open
       if (nora.api === 'unknown' || nora.api === 'down') noraCheck(); else noraStatus();
+      loadNoraParts(); renderUsage();
       if (window.innerHeight < 560) $('noraQuick').open = false;
       $('askIn').focus({ preventScroll: true });
     }
@@ -408,7 +458,7 @@
   /* one language switch for the studio and the assistant: static labels, the current checks and result, and the chat */
   function setLang(l, save) {
     lang = I.lang = l; $$('[data-lang]').forEach(x => x.setAttribute('aria-pressed', x.dataset.lang === l)); $('view-studio').lang = $('nora').lang = l === 'hi' ? 'hi' : 'en';
-    I.apply($('view-studio')); I.apply($('nora')); noraStatus(); $('ruleTxt').textContent = T('rule.text', { top: pct(CFG.trust.topMin, 0) });
+    I.apply($('view-studio')); I.apply($('nora')); I.apply($('voice')); $('voice').lang = $('nora').lang; noraStatus(); renderUsage(); window.dispatchEvent(new Event('ns:lang')); $('ruleTxt').textContent = T('rule.text', { top: pct(CFG.trust.topMin, 0) });
     renderQuestions(); renderChecks(lastChecks); refreshAnalyze(); if (lastAn) an.apply(null, lastAn);
     if (cur && cur.decision) renderDecision(); else clearResults();
     if (save) try { localStorage.setItem('ns-lang', l); } catch (e) { /* preference lasts for this visit only */ }
@@ -425,6 +475,123 @@
       try { rec = new SR(); rec.lang = lang === 'en' ? 'en-IN' : 'hi-IN'; rec.onresult = ev => { const t = ev.results[0][0].transcript; end(); if (t) askFree(t, true); }; rec.onerror = () => { end(); toast(T('t.micfail')); }; rec.onend = end;
         mic.setAttribute('aria-pressed', 'true'); mic.textContent = T('nora.listening'); rec.start(); }
       catch (e) { end(); toast(T('t.micfail')); } }); }
+  /* ------------------------------------------------------------------ what Nora may do on the site
+     A fixed allowlist. Typed and spoken commands (js/commands.js) and Gemini Live function calls (js/voice-live.js) can only
+     name one of these, with arguments checked here. Nothing else on the page can be reached, and no text from a language
+     model is ever run as code. Each action reports success only after the site has actually done the thing. */
+  const hasResult = () => !!(cur && cur.decision && cur.decision.state !== 'unable');
+  const waitFor = (test, ms) => new Promise(res => { const t0 = Date.now(), tick = () => (test() ? res(true) : Date.now() - t0 > ms ? res(false) : setTimeout(tick, 120)); tick(); });
+  const SAMPLE_KEYS = ['glioma', 'meningioma', 'pituitary', 'notumor'], say = (ok, key, vars, extra) => Object.assign({ ok, key, vars }, extra);
+  function appState() {
+    return { page: curView === 'studio' ? 'analyze' : curView, lang, hasImage: !!cur, analyzed: !!(cur && cur.decision), usable: hasResult(), heatmap: view.mode !== 'original', zoom: view.z,
+      canReport: !!(cur && cur.decision) && !$('pdfBtn').disabled, busy, modelReady, confirming: !!pendingConfirm, speaking: !!(synth && synth.speaking) };
+  }
+  const ACTIONS = {
+    navigateToPage(a) { const v = viewOfName(a.page); if (!v) return say(false, 'x.unknownPage'); go(v, a.section && $(a.section) ? a.section : undefined); return say(curView === v, 'nav.' + (v === 'studio' ? 'analyze' : v)); },
+    goBack() { if (window.history.length < 2) return say(false, 'x.noBack'); window.history.back(); return say(true, 'back'); },
+    scrollPage(a) { const d = a.dir, h = window.innerHeight * 0.8, y0 = window.scrollY; window.scrollTo({ top: d === 'top' ? 0 : d === 'bottom' ? document.documentElement.scrollHeight : y0 + (d === 'up' ? -h : h), behavior: 'smooth' });
+      return say(true, 'scroll.' + (d === 'top' || d === 'up' || d === 'bottom' ? d : 'down'), null, { quiet: true }); },
+    showAccuracy() { go('research', 'rs6'); return say(curView === 'research', 'accuracy'); },
+    showTeam(a) { go('team'); return say(curView === 'team', null, null, { text: NS.TEAM.answer(lang, a && typeof a.topic === 'string' ? a.topic.slice(0, 80) : '') }); },                    // names and roles come from js/team.js, nothing else
+    showSamples() { if (busy) return say(false, 'x.busy'); go('studio'); if (cur) return say(false, 'x.scanOpen'); jumpTo('stage1'); return say(true, 'samples'); },
+    async selectSample(a) {
+      const key = SAMPLE_KEYS.includes(a.key) ? a.key : null; if (!key) return say(false, 'x.noSample');
+      if (busy) return say(false, 'x.busy'); if (!modelReady) return say(false, 'x.modelLoading');
+      go('studio'); await openSample(key); const done = await waitFor(() => !busy && cur && cur.isSample && cur.url === sampleUrl[key] && !!cur.decision, 30000);
+      return done ? say(true, 'sample', { name: 'ABCD'[['glioma', 'meningioma', 'pituitary', 'notumor'].indexOf(key)] }) : say(false, 'x.failed');
+    },
+    async analyzeScan() {
+      if (!cur) return say(false, 'x.noScan'); if (cur.decision) { go('studio'); return say(true, 'analyzed.already'); }
+      if (!cur.fileOk) return say(false, 'x.refused'); if (busy) return say(false, 'x.busy'); if (!modelReady) return say(false, 'x.modelLoading');
+      go('studio'); await analyze(); return cur && cur.decision ? say(true, hasResult() ? 'analyzed' : 'analyzed.unable') : say(false, 'x.failed');
+    },
+    toggleHeatmap(a) { if (!hasResult()) return say(false, cur ? 'x.noResult' : 'x.noScan'); go('studio'); const b = document.querySelector('[data-mode="' + (a.on ? 'overlay' : 'original') + '"]'); b.click(); jumpTo('stage3');
+      return say(view.mode === (a.on ? 'overlay' : 'original'), a.on ? 'heat.on' : 'heat.off'); },
+    changeZoom(a) { if (!hasResult()) return say(false, cur ? 'x.noResult' : 'x.noScan'); go('studio'); const z0 = view.z; if (a.dir === 'reset') resetView(); else zoom(a.dir === 'in' ? 1.25 : 0.8);
+      return view.z !== z0 || a.dir === 'reset' ? say(true, 'zoom.' + a.dir, { n: Math.round(view.z * 100) }) : say(false, a.dir === 'in' ? 'x.zoomMax' : 'x.zoomMin'); },
+    explainCurrentResult() { if (!cur || !cur.decision) return say(false, 'x.noScan'); const t = answerTopic('meaning'); return say(true, null, null, { text: t, silent: true }); },     // built on this device from the reading; never sent anywhere
+    async runStabilityTest() { if (!hasResult()) return say(false, cur ? 'x.noResult' : 'x.noScan'); if (busy) return say(false, 'x.busy'); go('studio'); const d = $('stabBtn').closest('details'); d.open = true; jumpTo('stExplore');
+      await stabilityTest(); return cur && cur.stability ? say(true, cur.stability.consistent ? 'stab.same' : 'stab.changed') : say(false, 'x.failed'); },
+    changeLanguage(a) { if (!['en', 'hi', 'hg'].includes(a.lang)) return say(false, 'x.unknown'); setLang(a.lang, true); return say(lang === a.lang, 'lang'); },
+    downloadReport() { if (!cur || !cur.decision || $('pdfBtn').disabled) return say(false, cur ? 'x.noResult' : 'x.noScan'); try { makeReport(); return say(true, 'report'); } catch (e) { return say(false, 'x.failed'); } },
+    resetAnalysis() { if (!cur) return say(false, 'x.nothingToReset'); if (busy) return say(false, 'x.busy'); pendingConfirm = 'reset'; return say(true, 'confirm.reset', null, { confirm: true }); },
+    clearHistory() { if (!cur && !history.length) return say(false, 'x.nothingToClear'); if (busy) return say(false, 'x.busy'); pendingConfirm = 'clear'; return say(true, 'confirm.clear', null, { confirm: true }); },
+    confirm(a) { const p = pendingConfirm; pendingConfirm = null; if (!p) return say(false, 'x.nothingToConfirm'); if (!a.yes) return say(true, 'cancelled');
+      if (p === 'reset') { newScan(); go('studio'); return say(!cur, 'reset.done'); } $('clearBtn').click(); return say(!cur && !history.length, 'clear.done'); },
+    stopSpeaking() { if (synth) synth.cancel(); if (NS.voice) NS.voice.stopSpeaking(); return say(true, 'stopped', null, { quiet: true }); },
+    openVoice() { openVoice(); return say(true, 'voice', null, { quiet: true }); }
+  };
+  async function runAction(name, args) {
+    if (!Object.prototype.hasOwnProperty.call(ACTIONS, name)) return { ok: false, text: NS.commands.say('x.unknown', lang) };
+    if (name !== 'confirm' && name !== 'stopSpeaking') pendingConfirm = name === 'resetAnalysis' || name === 'clearHistory' ? pendingConfirm : null;
+    let r; try { r = await ACTIONS[name](args && typeof args === 'object' ? args : {}); } catch (e) { r = say(false, 'x.failed'); }
+    r.action = name; if (r.text == null) r.text = NS.commands.say(r.key, lang, r.vars);
+    window.dispatchEvent(new CustomEvent('ns:action', { detail: r })); return r;
+  }
+
+  /* ------------------------------------------------------------------ usage and service status (inside Nora's panel)
+     Two kinds of number, kept apart on screen:
+       - "this browser today": counted here. An estimate; it knows nothing about other visitors.
+       - "reported by the provider": copied from the rate-limit headers of the most recent answer. Account-wide, and only as fresh as that answer.
+     Nothing is shown that was not counted or reported. */
+  const today = () => new Date().toISOString().slice(0, 10);
+  let usage = { day: today(), groq: { n: 0, e429: 0 }, whisper: { n: 0, sec: 0, e429: 0 }, live: { n: 0, sec: 0, e429: 0 } }; const reported = {};
+  try { const u = JSON.parse(localStorage.getItem('ns-usage') || 'null'); if (u && u.day === today()) usage = Object.assign(usage, u); } catch (e) { /* start from zero */ }
+  function usageNote(svc, status, limits, extra) {
+    if (usage.day !== today()) usage = { day: today(), groq: { n: 0, e429: 0 }, whisper: { n: 0, sec: 0, e429: 0 }, live: { n: 0, sec: 0, e429: 0 } };
+    const u = usage[svc]; if (!u) return; u.n++; if (status === 429) u.e429++; if (extra && extra.sec) u.sec = Math.round((u.sec || 0) + extra.sec);
+    if (limits && typeof limits === 'object') reported[svc] = Object.assign({ at: Date.now() }, limits); if (status === 429) reported[svc] = Object.assign(reported[svc] || {}, { exhausted: Date.now() });
+    try { localStorage.setItem('ns-usage', JSON.stringify(usage)); } catch (e) { /* counted for this visit only */ }
+    renderUsage();
+  }
+  let svcInfo = null, svcAt = 0, probing = false, probeOut = '';
+  function loadSvcInfo() {                                                   // which optional services the site owner has set up. No visitor data is sent.
+    if (!navigator.onLine || Date.now() - svcAt < 60000) return; svcAt = Date.now();
+    const get = u => fetch(u, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    Promise.all([get('api/voice-token'), get('api/transcribe')]).then(([live, stt]) => { if (live || stt) { svcInfo = { live, stt }; renderUsage(); } });
+  }
+  async function runProbe() {
+    if (probing) return; probing = true; probeOut = ''; renderUsage();
+    try { await loadScript('js/voice-live.js'); const r = await NS.voiceLive.probe(lang); usageNote('live', r.quota ? 429 : 200);
+      probeOut = r.ok ? T('use.probe.ok', { model: r.model, plan: r.plan }) + (r.locked ? ' ' + T('use.probe.locked') : '') : r.quota ? T('use.probe.quota') : T('use.probe.fail', { reason: r.reason || '?' });
+      window.NS_lastProbe = r;
+    } catch (e) { probeOut = T('use.probe.fail', { reason: 'could not load the voice module' }); }
+    probing = false; renderUsage();
+  }
+  $('usageOut').addEventListener('click', e => { if (e.target && e.target.id === 'probeBtn') runProbe(); });
+  function renderUsage() {
+    const box = $('usageOut'); if (!box || !nora.open) return; loadSvcInfo();
+    const active = !nora.online ? T('use.local') : !navigator.onLine ? T('use.local') : nora.api === 'ready' ? 'Groq · ' + (nora.model || 'openai/gpt-oss-20b') : T('use.local');
+    const voiceNow = NS.voice && NS.voice.active() ? NS.voice.engineLabel() : T('use.none');
+    const row = (name, svc, unit) => { const u = usage[svc], r = reported[svc]; let rep = T('use.norep'), warn = '';
+      if (r && r.limitRequests > 0 && r.remainingRequests >= 0) { const used = 1 - r.remainingRequests / r.limitRequests; rep = T('use.rep', { left: r.remainingRequests, of: r.limitRequests, reset: r.resetRequests || '?' });
+        if (used >= 0.95) warn = T('use.w95'); else if (used >= 0.8) warn = T('use.w80'); }
+      if (r && r.exhausted && Date.now() - r.exhausted < 3600000) warn = T('use.w429');
+      return `<li><b>${name}</b><span>${esc(T('use.est', { n: u.n }))}${unit && u.sec ? ' · ' + esc(T('use.sec', { n: u.sec })) : ''}${u.e429 ? ' · ' + esc(T('use.e429', { n: u.e429 })) : ''}</span><span>${esc(rep)}</span>${warn ? `<em class="warn">${esc(warn)}</em>` : ''}</li>`; };
+    const sv = svcInfo, liveRow = r => (r && r.sessionTokens != null ? `<span>${esc(T('use.livetok', { n: r.sessionTokens }))}</span>` : '');
+    const setup = sv ? `<ul class="facts use-now"><li><span>Gemini Live</span><b>${esc(sv.live && sv.live.configured ? T('use.on', { model: sv.live.model }) : T('use.off'))}</b></li><li><span>Whisper</span><b>${esc(sv.stt && sv.stt.configured ? T('use.on', { model: sv.stt.model }) : T('use.off'))}</b></li></ul>
+      ${sv.live && sv.live.configured ? `<p class="use-probe"><button class="tlink sm" type="button" id="probeBtn"${probing ? ' disabled' : ''}>${esc(T(probing ? 'use.probe.run' : 'use.probe'))}</button></p>${probeOut ? `<p class="note" id="probeOut">${esc(probeOut)}</p>` : ''}` : ''}` : '';
+    box.innerHTML = `<ul class="facts use-now"><li><span>${esc(T('use.chat'))}</span><b>${esc(active)}</b></li><li><span>${esc(T('use.voice'))}</span><b>${esc(voiceNow)}</b></li><li><span>${esc(T('use.mri'))}</span><b>${esc(T('use.mriv'))}</b></li></ul>
+      <ul class="use-list">${row('Groq · GPT-OSS 20B', 'groq')}${row('Groq · Whisper', 'whisper', true)}${row('Gemini Live', 'live', true).replace('</li>', liveRow(reported.live) + '</li>')}</ul>
+      ${setup}
+      <p class="note">${esc(T('use.note'))}</p>
+      <p class="note"><a class="link" href="https://console.groq.com/" rel="noopener noreferrer" target="_blank">${esc(T('use.groq'))}</a> · <a class="link" href="https://aistudio.google.com/" rel="noopener noreferrer" target="_blank">${esc(T('use.gem'))}</a></p>`;
+  }
+
+  /* ------------------------------------------------------------------ loading Nora's extra parts only when she is opened */
+  const loaded = {};
+  function loadScript(src) { return loaded[src] || (loaded[src] = new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => { delete loaded[src]; rej(new Error(src)); }; document.head.appendChild(el); })); }
+  function loadNoraParts() { return loadScript('js/commands.js').catch(() => null); }
+  async function openVoice() {
+    try { await loadNoraParts(); await loadScript('js/voice.js'); } catch (e) { return toast(T('t.voiceload')); }
+    if (nora.open) noraClose(); NS.voice.open();
+  }
+  $$('[data-voice-open]').forEach(b => b.addEventListener('click', openVoice));
+  /* the small interface the voice module is allowed to use */
+  NS.app = { state: appState, run: runAction, ask: q => askFree(q, 'voice'), go, T, usageNote, renderUsage, openChat: () => noraOpen(), get lang() { return lang; }, setLang: l => setLang(l, true),
+    speakLang: () => (lang === 'hi' ? 'hi' : 'en'), get online() { return nora.online && navigator.onLine; }, noraApi: () => nora.api, loadScript,
+    explainLocally: () => (cur && cur.decision ? NS.assistant.answer('meaning', lang, cur.decision).speak : null) };
+
   $('speakBtn').addEventListener('click', () => {
     if (!cur || !cur.decision) return; const d = cur.decision, L = loc(d);
     speak(d.state === 'unable' ? T('sp.unable') + ' ' + L.reasons.join('. ') : (d.state === 'uncertain' ? T('st.uncertain') + '. ' : '') + L.detail + ' ' + T('sp.score', { n: Math.round(d.tumorScore * 100) }), lang);
@@ -483,13 +650,13 @@
     $('actNote').textContent = 'Report ' + id + '.pdf · ' + T('note.scores'); toast('Report created: ' + id + '.pdf');
     return id;
   }
-  $('pdfBtn').addEventListener('click', makeReport);
+  $('pdfBtn').addEventListener('click', makeReport); $('pdfBtn2').addEventListener('click', makeReport);
 
   /* ------------------------------------------------------------------ uploads */
   function takeFile(f) { if (!f) return; openBlob(f, f.name, false); }
   $('pickBtn').addEventListener('click', e => { e.stopPropagation(); $('fileIn').click(); });
   const newScan = () => { if (busy) return toast(T('t.wait')); cur = null; renderChecks([]); clearResults(); setStage(1); refreshAnalyze(); };   // history is kept
-  $('anotherBtn').addEventListener('click', newScan); $('newBtn').addEventListener('click', newScan);
+  $('anotherBtn').addEventListener('click', newScan); $('newBtn').addEventListener('click', newScan); $('newBtn2').addEventListener('click', newScan);
   $('fileIn').addEventListener('change', e => { takeFile(e.target.files[0]); e.target.value = ''; });
   $('analyzeBtn').addEventListener('click', analyze);
   const drop = $('drop');
@@ -533,7 +700,6 @@
       $('rsWait').hidden = true;
     } catch (e) { rsDone = false; $('rsWait').textContent = 'figure unavailable'; }
   }
-  $$('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = $(a.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
 
   /* ------------------------------------------------------------------ benchmark (research page) */
   $('benchBtn').addEventListener('click', async () => {
@@ -559,13 +725,46 @@
     } catch (e) { return false; }
   }
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    navigator.serviceWorker.register('sw.js').then(() => { let n = 0; const tick = async () => { if (await offlineState() || ++n > 80) return; setTimeout(tick, 1500); }; tick(); })
-      .catch(() => { $('offTxt').textContent = 'on the deployed site only'; });
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      let n = 0; const tick = async () => { if (await offlineState() || ++n > 80) return; setTimeout(tick, 1500); }; tick();
+      /* an installed app can stay open for days: look for a new deployment whenever it comes back into view (at most every 10 minutes) */
+      let last = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine && Date.now() - last > 600000) { last = Date.now(); reg.update().catch(() => null); } });
+    }).catch(() => { $('offTxt').textContent = 'on the deployed site only'; });
+    /* a new version took over while this page was open: offer a refresh instead of reloading by surprise (a scan may be open) */
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) $('updateBar').hidden = false; });
+    $('updateBtn').addEventListener('click', () => location.reload());
   } else $('offTxt').textContent = 'on the deployed site only';
+
+  /* ------------------------------------------------------------------ installing as an app
+     The "Install NeuroScan" button appears only when the browser has actually offered installation (beforeinstallprompt).
+     Where the browser has no such offer (Safari, Firefox), a text link gives the manual steps instead. Nothing is shown inside the installed app. */
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true;
   let installEvt = null;
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
-  $('installBtn').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('installBtn').hidden = true; });
-  window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; toast('NeuroScan AI is installed.'); });
+  function installUI() {
+    const inApp = standalone(), can = !!installEvt && !inApp;
+    $('installBtn').hidden = !can; $('installBtn2').hidden = !can;
+    $('installHow').hidden = inApp || can || !installHelp(); $('installBox').hidden = inApp || ($('installBtn2').hidden && $('installHow').hidden);
+    if ($('installHow').hidden) { $('installNote').hidden = true; $('installHow').setAttribute('aria-expanded', 'false'); }
+  }
+  function installHelp() {
+    const ua = navigator.userAgent, ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!/^https:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return '';
+    if (ios) return 'On iPhone or iPad: open this site in Safari, press the Share button, then "Add to Home Screen".';
+    if (/Firefox\//.test(ua)) return /Android/.test(ua) ? 'In Firefox on Android: open the menu (three dots), then "Install" or "Add to Home screen".' : 'Firefox on a computer cannot install web apps. Open this site in Chrome or Edge, then use the install icon in the address bar.';
+    if (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua)) return 'In Safari on a Mac: open the File menu, then "Add to Dock".';
+    if (/Edg\//.test(ua)) return 'In Edge: open the menu (three dots), then Apps, then "Install this site as an app".';
+    if (/Chrome\/|Chromium\//.test(ua)) return /Android/.test(ua) ? 'In Chrome on Android: open the menu (three dots), then "Add to Home screen" or "Install app".' : 'In Chrome: use the install icon at the right end of the address bar, or the menu (three dots), then "Cast, save and share", then "Install page as app".';
+    return '';
+  }
+  async function doInstall() { if (!installEvt) return; const e = installEvt; installEvt = null; e.prompt(); try { await e.userChoice; } catch (err) { /* dismissed */ } installUI(); }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; installUI(); });
+  $('installBtn').addEventListener('click', doInstall); $('installBtn2').addEventListener('click', doInstall);
+  $('installHow').addEventListener('click', () => { const open = $('installNote').hidden; $('installNote').textContent = installHelp(); $('installNote').hidden = !open; $('installHow').setAttribute('aria-expanded', open); });
+  window.addEventListener('appinstalled', () => { installEvt = null; installUI(); $('installBox').hidden = true; toast('NeuroScan AI is installed.'); });
+  try { matchMedia('(display-mode: standalone)').addEventListener('change', installUI); } catch (e) { /* older Safari */ }
+  setTimeout(installUI, 2500);                                                  // give the browser a moment to make its offer before showing the manual steps
+  NS.pwa = { standalone, installUI, get canPrompt() { return !!installEvt; } };
 
   /* ------------------------------------------------------------------ start */
   Object.keys(SAMPLES).forEach(k => fetch('samples/sample-' + k + '.jpg').then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => {
@@ -574,5 +773,5 @@
   setLang(saved); route();
   /* the 5.7 MB model starts loading only after the first screen has been painted */
   (window.requestIdleCallback || (f => setTimeout(f, 200)))(startWorker, { timeout: 1500 });
-  window.NS_debug = { nora, get cur() { return cur; }, makeReport, infer };          // used by the automated tests only
+  window.NS_debug = { nora, usage: () => usage, reported, go, runAction, appState, get cur() { return cur; }, makeReport, infer };          // used by the automated tests only
 })();

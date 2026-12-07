@@ -63,7 +63,7 @@
     size(); draw(reduce ? 0 : 0.001);
     if ('ResizeObserver' in window) new ResizeObserver(() => { size(); draw(performance.now()); }).observe(cv);
     if ('IntersectionObserver' in window) new IntersectionObserver(e => { visible = e[0].isIntersecting; if (visible) kick(); }).observe(cv);
-    document.addEventListener('visibilitychange', kick); window.addEventListener('hashchange', () => setTimeout(() => { size(); kick(); }, 0)); kick();
+    document.addEventListener('visibilitychange', kick); window.addEventListener('ns:route', () => setTimeout(() => { size(); kick(); }, 0)); kick();
   })();
 
   /* ---------------------------------------------------------------- section reveals (content is visible without them) */
@@ -74,7 +74,7 @@
     const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
     els.forEach(el => io.observe(el));
     setTimeout(() => els.forEach(el => el.classList.add('in')), 4000);     // safety net: never leave content hidden
-    window.addEventListener('hashchange', () => els.forEach(el => { if (el.getBoundingClientRect().top < innerHeight) el.classList.add('in'); }));
+    window.addEventListener('ns:route', () => els.forEach(el => { if (el.getBoundingClientRect().top < innerHeight) el.classList.add('in'); }));
   })();
 
   /* ---------------------------------------------------------------- 01 / scanguard: real sharpness check on a public sample */
@@ -134,7 +134,7 @@
     size(); draw(false);
     if ('ResizeObserver' in window) new ResizeObserver(() => { size(); draw(false); }).observe(cv);
     if ('IntersectionObserver' in window) new IntersectionObserver(e => { vis = e[0].isIntersecting; if (vis) kick(); }).observe(cv); else { vis = true; kick(); }
-    document.addEventListener('visibilitychange', kick); window.addEventListener('hashchange', () => setTimeout(() => { size(); kick(); }, 0));
+    document.addEventListener('visibilitychange', kick); window.addEventListener('ns:route', () => setTimeout(() => { size(); kick(); }, 0));
   })();
 
   /* ---------------------------------------------------------------- 03 / neuroedge: mirror the model's real loading state */
