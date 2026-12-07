@@ -113,3 +113,10 @@ See `docs/TESTING.md`. Everything automated passes. No test in this project talk
 - Nothing else changed: model, engine, ScanGuard, NeuroTrust, worker, Nora, voice, team, layout are as in v3.3.2.
 - Tests: new `training/test_pwa_files.js` (13) and `training/pwa_tests.py` (29, including Chrome's own installability check: no errors). Existing suites unchanged and passing.
 - NOT verified: the real install prompt, the installed window, launcher icons, Android, iOS, and updates on a real Vercel deployment. Steps are in `docs/MANUAL_TESTS.md`, test 5.
+
+## v3.4.1 (7 Dec 2026): how Nora opens her answers
+
+- First report from the live site: voice mode works in Brave through Whisper at Groq, and Nora's online answers work.
+- Nora opened a general question ("what are the chances of a brain tumor?") with "I'm not a medical professional". Her instructions in `api/ask.js` and `api/voice-token.js` now tell her to answer general questions directly, and to say she cannot assess an individual only when someone asks about their own health, risk or scan. The rules against diagnosis, prognosis and treatment advice are unchanged, and the notice under every answer stays.
+- She is also told to give a number only when confident and to call it approximate. This is an instruction to a language model, not a guarantee: her figures should still be checked before being quoted.
+- Not verified: the changed wording against the real Groq model. Ask the same question again after deploying.

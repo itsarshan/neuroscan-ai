@@ -109,7 +109,7 @@ The key is read only in `api/ask.js` with `process.env.GROQ_API_KEY`. It is neve
 
 Without a key, offline, or when Groq does not answer, Nora uses her built-in knowledge base and says so in the status line.
 
-When you change any file, raise the cache name in `js/precache.js` (now `neuroscan-v3.4.0`) so installed copies fetch the update.
+When you change any file, raise the cache name in `js/precache.js` (now `neuroscan-v3.4.1`) so installed copies fetch the update.
 
 ## Installing NeuroScan as an app (v3.4)
 
